@@ -1234,6 +1234,7 @@ export default function App() {
                 </div>
               </section>
               {threads.length === 0 ? <EmptyState title={text.emptyMessagesTitle} /> : null}
+              <div className="inbox-list">
               {threads
                 .map((thread) => {
                   const last = [...dmMessages].reverse().find((message) => message.threadId === thread.id)
@@ -1243,21 +1244,22 @@ export default function App() {
                 .map(({ thread, last }) => {
                   const person = userByHandle(thread.handle)
                   return (
-                    <article key={thread.id} className="glass group-card chat-row">
-                      <button
-                        type="button"
-                        className="chat-row-main"
-                        onClick={() => navigate({ name: 'dm', handle: thread.handle })}
-                      >
-                        <Avatar user={person} lang={lang} size={36} />
-                        <span>
-                          <strong>{person ? displayName(person, lang) : thread.handle}</strong>
-                          <small>{last ? last.body : `@${thread.handle}`}</small>
-                        </span>
-                      </button>
-                    </article>
+                    <button
+                      key={thread.id}
+                      type="button"
+                      className="inbox-row"
+                      onClick={() => navigate({ name: 'dm', handle: thread.handle })}
+                    >
+                      <Avatar user={person} lang={lang} size={48} />
+                      <span>
+                        <strong>{person ? displayName(person, lang) : thread.handle}</strong>
+                        <small>{last ? last.body : `@${thread.handle}`}</small>
+                      </span>
+                      {last ? <time>{formatChatTime(last.createdAt, lang)}</time> : null}
+                    </button>
                   )
                 })}
+              </div>
               <section className="glass rail-card">
                 <h2>{text.newMessage}</h2>
                 <ul className="people-list">
@@ -1489,6 +1491,10 @@ function formatChatTime(createdAt: number, lang: Lang): string {
   }).format(createdAt)
 }
 
+function needsStamp(previous: number | undefined, current: number) {
+  return previous == null || current - previous > 5 * 60 * 1000
+}
+
 function GroupPage({
   group,
   messages,
@@ -1532,10 +1538,11 @@ function GroupPage({
   return (
     <div className="chat-shell glass">
       <header className="chat-header">
-        <button type="button" className="ghost" onClick={() => navigate({ name: 'groups' })}>
-          {text.back}
+        <button type="button" className="chat-back" aria-label={text.back} onClick={() => navigate({ name: 'groups' })}>
+          ‹
         </button>
-        <div>
+        <div className="chat-person">
+          <span className="chat-row-mark">{displayGroupName(group, lang).slice(0, 1)}</span>
           <h1>{displayGroupName(group, lang)}</h1>
           <small>
             {text.members(
@@ -1545,6 +1552,7 @@ function GroupPage({
             )}
           </small>
         </div>
+        <span />
       </header>
       <div
         className="chat-thread"
@@ -1559,26 +1567,37 @@ function GroupPage({
           {thread.length === 0 ? (
             <EmptyState title={text.emptyGroupTitle} />
           ) : (
-            thread.map((message) => {
+            thread.map((message, index) => {
+              const previous = thread[index - 1]
+              const next = thread[index + 1]
               const mine = message.authorHandle === currentHandle()
               const author = userByHandle(message.authorHandle)
+              const stacked = previous?.authorHandle === message.authorHandle && !needsStamp(previous.createdAt, message.createdAt)
+              const tail = !next || next.authorHandle !== message.authorHandle || needsStamp(message.createdAt, next.createdAt)
+              const showAvatar = !mine && tail
               return (
-                <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>
-                  {mine ? null : (
-                    <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
-                      <Avatar user={author} lang={lang} size={28} />
-                    </button>
-                  )}
-                  <div className={mine ? 'bubble bubble-mine' : 'bubble'}>
-                    {mine ? null : (
-                      <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                <div key={message.id}>
+                  {needsStamp(previous?.createdAt, message.createdAt) ? (
+                    <div className="chat-stamp">{formatChatTime(message.createdAt, lang)}</div>
+                  ) : null}
+                  <div className={`${mine ? 'bubble-row mine' : 'bubble-row'}${stacked ? ' stacked' : ''}`}>
+                    {mine ? null : showAvatar ? (
+                      <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
+                        <Avatar user={author} lang={lang} size={28} />
+                      </button>
+                    ) : (
+                      <span className="bubble-spacer" />
                     )}
-                    <RichText
-                      text={displayChatBody(message, lang)}
-                      onTag={(tag) => navigate({ name: 'tag', tag })}
-                      onMention={(handle) => openProfile(handle)}
-                    />
-                    <time>{formatChatTime(message.createdAt, lang)}</time>
+                    <div className={`${mine ? 'bubble bubble-mine' : 'bubble'}${tail ? ' tail' : ''}`}>
+                      {!mine && !stacked ? (
+                        <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                      ) : null}
+                      <RichText
+                        text={displayChatBody(message, lang)}
+                        onTag={(tag) => navigate({ name: 'tag', tag })}
+                        onMention={(handle) => openProfile(handle)}
+                      />
+                    </div>
                   </div>
                 </div>
               )
@@ -1624,8 +1643,8 @@ function GroupPage({
               }
             }}
           />
-          <button type="submit" className="primary chat-send" disabled={!canSend}>
-            {text.send}
+          <button type="submit" className="chat-send" disabled={!canSend} aria-label={text.send}>
+            ↑
           </button>
         </form>
       ) : (
@@ -1704,13 +1723,14 @@ function DmPage({
   return (
     <div className="chat-shell glass">
       <header className="chat-header">
-        <button type="button" className="ghost" onClick={() => navigate({ name: 'messages' })}>
-          {text.back}
+        <button type="button" className="chat-back" aria-label={text.back} onClick={() => navigate({ name: 'messages' })}>
+          ‹
         </button>
-        <div>
+        <div className="chat-person">
+          <Avatar user={person} lang={lang} size={36} />
           <h1>{person ? displayName(person, lang) : handle}</h1>
-          <small>@{handle}</small>
         </div>
+        <span />
       </header>
       <div
         className="chat-thread"
@@ -1725,26 +1745,33 @@ function DmPage({
           {threadMessages.length === 0 ? (
             <EmptyState title={text.emptyGroupTitle} />
           ) : (
-            threadMessages.map((message) => {
+            threadMessages.map((message, index) => {
+              const previous = threadMessages[index - 1]
+              const next = threadMessages[index + 1]
               const mine = message.authorHandle === currentHandle()
               const author = userByHandle(message.authorHandle)
+              const stacked = previous?.authorHandle === message.authorHandle && !needsStamp(previous.createdAt, message.createdAt)
+              const tail = !next || next.authorHandle !== message.authorHandle || needsStamp(message.createdAt, next.createdAt)
               return (
-                <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>
-                  {mine ? null : (
-                    <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
-                      <Avatar user={author} lang={lang} size={28} />
-                    </button>
-                  )}
-                  <div className={mine ? 'bubble bubble-mine' : 'bubble'}>
-                    {mine ? null : (
-                      <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                <div key={message.id}>
+                  {needsStamp(previous?.createdAt, message.createdAt) ? (
+                    <div className="chat-stamp">{formatChatTime(message.createdAt, lang)}</div>
+                  ) : null}
+                  <div className={`${mine ? 'bubble-row mine' : 'bubble-row'}${stacked ? ' stacked' : ''}`}>
+                    {mine ? null : tail ? (
+                      <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
+                        <Avatar user={author} lang={lang} size={28} />
+                      </button>
+                    ) : (
+                      <span className="bubble-spacer" />
                     )}
-                    <RichText
-                      text={message.body}
-                      onTag={(tag) => navigate({ name: 'tag', tag })}
-                      onMention={(mention) => openProfile(mention)}
-                    />
-                    <time>{formatChatTime(message.createdAt, lang)}</time>
+                    <div className={`${mine ? 'bubble bubble-mine' : 'bubble'}${tail ? ' tail' : ''}`}>
+                      <RichText
+                        text={message.body}
+                        onTag={(tag) => navigate({ name: 'tag', tag })}
+                        onMention={(mention) => openProfile(mention)}
+                      />
+                    </div>
                   </div>
                 </div>
               )
@@ -1789,8 +1816,8 @@ function DmPage({
             }
           }}
         />
-        <button type="submit" className="primary chat-send" disabled={!canSend}>
-          {text.send}
+        <button type="submit" className="chat-send" disabled={!canSend} aria-label={text.send}>
+          ↑
         </button>
       </form>
     </div>
