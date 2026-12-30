@@ -25,6 +25,37 @@ import {
 } from './store'
 import type { Group, Post, Route, TtlId, User } from './types'
 
+function NavIcon({ id }: { id: string }) {
+  if (id === 'home') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 3.2 3.8 10.1a1 1 0 0 0-.3.74V20a1 1 0 0 0 1 1h5.2v-6.1h4.6V21H19.5a1 1 0 0 0 1-1v-9.16a1 1 0 0 0-.3-.74L12 3.2Z"
+        />
+      </svg>
+    )
+  }
+  if (id === 'groups') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M8.2 11.2a3.1 3.1 0 1 0 0-6.2 3.1 3.1 0 0 0 0 6.2Zm7.6.4a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4ZM3.4 18.6c0-2.5 2.2-4.4 4.8-4.4s4.8 1.9 4.8 4.4V20H3.4v-1.4Zm10.4.2c0-1.5.6-2.8 1.6-3.8 2.3.2 4.2 1.9 4.2 4.1V20h-5.8v-1.2Z"
+        />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M12 12.2a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2Zm0 1.8c-3.5 0-6.4 2.1-6.4 4.7V20h12.8v-1.3c0-2.6-2.9-4.7-6.4-4.7Z"
+      />
+    </svg>
+  )
+}
+
 function Avatar({
   user,
   lang,
@@ -337,7 +368,8 @@ export default function App() {
                 className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
                 onClick={() => navigate(item.route)}
               >
-                {item.label}
+                <NavIcon id={item.id} />
+                <span>{item.label}</span>
               </button>
             ))}
           </nav>
@@ -529,9 +561,11 @@ export default function App() {
             key={item.id}
             type="button"
             className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
+            aria-label={item.label}
             onClick={() => navigate(item.route)}
           >
-            {item.label}
+            <NavIcon id={item.id} />
+            <span>{item.label}</span>
           </button>
         ))}
       </nav>
