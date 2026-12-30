@@ -3,14 +3,18 @@ export type TtlId = '1h' | '1d' | '7d'
 export type User = {
   handle: string
   name: string
+  nameEn: string
   bio: string
+  bioEn: string
   accent: string
 }
 
 export type Group = {
   id: string
   name: string
+  nameEn: string
   blurb: string
+  blurbEn: string
   memberHandles: string[]
 }
 
@@ -18,6 +22,7 @@ export type Post = {
   id: string
   authorHandle: string
   body: string
+  bodyEn?: string
   createdAt: number
   expiresAt: number
   ttl: TtlId

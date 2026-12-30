@@ -5,11 +5,17 @@ import {
   ME_HANDLE,
   TTL_OPTIONS,
   USERS,
+  displayBio,
+  displayGroupBlurb,
+  displayGroupName,
+  displayName,
+  displayPostBody,
   groupById,
   userByHandle,
 } from './data'
+import { copy, loadLang, remainingLabel, saveLang, type Lang } from './i18n'
 import { RichText } from './richText'
-import { extractTags } from './tags'
+import { displayTag, extractTags, tagsMatch } from './tags'
 import { navigate, parseHash } from './route'
 import {
   createPost,
@@ -17,21 +23,18 @@ import {
   loadLivePosts,
   toggleGroup,
 } from './store'
-import type { Post, Route, TtlId } from './types'
+import type { Group, Post, Route, TtlId, User } from './types'
 
-function remainingLabel(expiresAt: number, now: number): string {
-  const ms = Math.max(0, expiresAt - now)
-  const minutes = Math.ceil(ms / 60000)
-  if (minutes < 60) return `${minutes} 分鐘後消失`
-  const hours = Math.ceil(minutes / 60)
-  if (hours < 24) return `${hours} 小時後消失`
-  const days = Math.ceil(hours / 24)
-  return `${days} 日後消失`
-}
-
-function Avatar({ handle, size = 40 }: { handle: string; size?: number }) {
-  const user = userByHandle(handle)
-  const label = user?.name.slice(0, 1) ?? '?'
+function Avatar({
+  user,
+  lang,
+  size = 40,
+}: {
+  user?: User
+  lang: Lang
+  size?: number
+}) {
+  const label = user ? displayName(user, lang).slice(0, 1) : '?'
   return (
     <span
       className="avatar"
@@ -48,51 +51,87 @@ function Avatar({ handle, size = 40 }: { handle: string; size?: number }) {
   )
 }
 
+function LangSwitch({
+  lang,
+  onChange,
+}: {
+  lang: Lang
+  onChange: (lang: Lang) => void
+}) {
+  const text = copy[lang]
+  return (
+    <div className="lang-switch" role="group" aria-label={text.langAria}>
+      <button
+        type="button"
+        className={lang === 'zh' ? 'chip chip-on' : 'chip'}
+        onClick={() => onChange('zh')}
+      >
+        中文
+      </button>
+      <button
+        type="button"
+        className={lang === 'en' ? 'chip chip-on' : 'chip'}
+        onClick={() => onChange('en')}
+      >
+        EN
+      </button>
+    </div>
+  )
+}
+
 function Composer({
   groupId,
+  lang,
   onPosted,
 }: {
   groupId: string | null
+  lang: Lang
   onPosted: () => void
 }) {
-  const [text, setText] = useState('')
+  const text = copy[lang]
+  const [draft, setDraft] = useState('')
   const [ttl, setTtl] = useState<TtlId>('1d')
-  const remaining = MAX_POST_LENGTH - text.length
-  const canPost = text.trim().length > 0 && text.length <= MAX_POST_LENGTH
+  const remaining = MAX_POST_LENGTH - draft.length
+  const canPost = draft.trim().length > 0 && draft.length <= MAX_POST_LENGTH
+  const ttlLabel: Record<TtlId, string> = {
+    '1h': text.ttl1h,
+    '1d': text.ttl1d,
+    '7d': text.ttl7d,
+  }
 
   function handleChange(value: string) {
-    setText(value.slice(0, MAX_POST_LENGTH))
+    setDraft(value.slice(0, MAX_POST_LENGTH))
   }
 
   function submit() {
     if (!canPost) return
-    createPost({ body: text, ttl, groupId })
-    setText('')
+    createPost({ body: draft, ttl, groupId })
+    setDraft('')
     onPosted()
   }
 
   return (
-    <section className="glass composer" aria-label="發佈短句">
+    <section className="glass composer" aria-label={text.composerAria}>
       <div className="composer-head">
-        <Avatar handle={ME_HANDLE} />
+        <Avatar user={userByHandle(ME_HANDLE)} lang={lang} />
         <div>
-          <strong>講一句就好</strong>
-          <p>最多 {MAX_POST_LENGTH} 字，時間到就消失。</p>
+          <strong>{text.composerTitle}</strong>
+          <p>{text.composerHint}</p>
         </div>
       </div>
       <label className="sr-only" htmlFor="composer-input">
-        貼文內容
+        {text.composerLabel}
       </label>
       <textarea
         id="composer-input"
-        value={text}
+        value={draft}
         maxLength={MAX_POST_LENGTH}
         rows={3}
-        placeholder="例如：今晚月色好靚 #夜記 @mina"
+        placeholder={text.composerPlaceholder}
         onChange={(event) => handleChange(event.target.value)}
       />
       <div className="composer-meta">
-        <div className="ttl-row" role="radiogroup" aria-label="消失時間">
+        <div className="ttl-row" role="radiogroup" aria-label={text.ttlAria}>
           {TTL_OPTIONS.map((option) => (
             <button
               key={option.id}
@@ -102,29 +141,35 @@ function Composer({
               className={ttl === option.id ? 'chip chip-on' : 'chip'}
               onClick={() => setTtl(option.id)}
             >
-              {option.label}
+              {ttlLabel[option.id]}
             </button>
           ))}
         </div>
         <span className={remaining <= 10 ? 'counter counter-warn' : 'counter'}>
-          {text.length}/{MAX_POST_LENGTH}
+          {draft.length}/{MAX_POST_LENGTH}
         </span>
       </div>
       <button type="button" className="primary" disabled={!canPost} onClick={submit}>
-        發佈
+        {text.publish}
       </button>
     </section>
   )
 }
 
+function postTags(post: Post): string[] {
+  return [...extractTags(post.body), ...extractTags(post.bodyEn ?? '')]
+}
+
 function PostCard({
   post,
   now,
+  lang,
   onOpenProfile,
   showGroupPill = true,
 }: {
   post: Post
   now: number
+  lang: Lang
   onOpenProfile: (handle: string) => void
   showGroupPill?: boolean
 }) {
@@ -139,17 +184,17 @@ function PostCard({
           className="identity"
           onClick={() => onOpenProfile(post.authorHandle)}
         >
-          <Avatar handle={post.authorHandle} />
+          <Avatar user={author} lang={lang} />
           <span>
-            <strong>{author?.name ?? post.authorHandle}</strong>
+            <strong>{author ? displayName(author, lang) : post.authorHandle}</strong>
             <small>@{post.authorHandle}</small>
           </span>
         </button>
-        <span className="expiry">{remainingLabel(post.expiresAt, now)}</span>
+        <span className="expiry">{remainingLabel(post.expiresAt, now, lang)}</span>
       </header>
       <RichText
-        text={post.body}
-        onTag={(tag) => navigate({ name: 'tag', tag })}
+        text={displayPostBody(post, lang)}
+        onTag={(tag) => navigate({ name: 'tag', tag: displayTag(tag, lang) })}
         onMention={(handle) =>
           navigate(
             handle === ME_HANDLE
@@ -164,7 +209,7 @@ function PostCard({
           className="group-pill"
           onClick={() => navigate({ name: 'group', id: group.id })}
         >
-          {group.name}
+          {displayGroupName(group, lang)}
         </button>
       ) : null}
     </article>
@@ -180,11 +225,17 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   )
 }
 
+function openProfile(handle: string) {
+  navigate(handle === ME_HANDLE ? { name: 'me' } : { name: 'profile', handle })
+}
+
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash))
   const [posts, setPosts] = useState<Post[]>(() => loadLivePosts())
   const [joined, setJoined] = useState<string[]>(() => loadJoinedGroupIds())
   const [now, setNow] = useState(() => Date.now())
+  const [lang, setLang] = useState<Lang>(() => loadLang())
+  const text = copy[lang]
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash))
@@ -202,6 +253,12 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [])
 
+  useEffect(() => {
+    document.documentElement.lang = text.htmlLang
+    document.title = 'Picabook'
+    saveLang(lang)
+  }, [lang, text.htmlLang])
+
   function refresh() {
     const stamp = Date.now()
     setNow(stamp)
@@ -209,9 +266,12 @@ export default function App() {
     setJoined(loadJoinedGroupIds())
   }
 
+  function changeLang(next: Lang) {
+    setLang(next)
+  }
+
   const homePosts = posts
-  const group =
-    route.name === 'group' ? groupById(route.id) : undefined
+  const group = route.name === 'group' ? groupById(route.id) : undefined
   const profileHandle =
     route.name === 'me'
       ? ME_HANDLE
@@ -225,35 +285,44 @@ export default function App() {
   const tagPosts =
     route.name === 'tag'
       ? posts.filter((post) =>
-          extractTags(post.body).some(
-            (tag) => tag.toLowerCase() === route.tag.toLowerCase(),
-          ),
+          postTags(post).some((tag) => tagsMatch(tag, route.tag)),
         )
       : []
 
   const trending = useMemo(() => {
     const counts = new Map<string, number>()
     for (const post of posts) {
-      for (const tag of extractTags(post.body)) {
+      for (const tag of new Set(postTags(post).map((item) => displayTag(item, lang)))) {
         counts.set(tag, (counts.get(tag) ?? 0) + 1)
       }
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-  }, [posts])
+  }, [posts, lang])
 
-  const navItems: { label: string; route: Route; active: boolean }[] = [
-    { label: '首頁', route: { name: 'home' }, active: route.name === 'home' },
+  const navItems: { id: string; label: string; route: Route; active: boolean }[] = [
+    { id: 'home', label: text.home, route: { name: 'home' }, active: route.name === 'home' },
     {
-      label: '群組',
+      id: 'groups',
+      label: text.groups,
       route: { name: 'groups' },
       active: route.name === 'groups' || route.name === 'group',
     },
     {
-      label: '我',
+      id: 'me',
+      label: text.me,
       route: { name: 'me' },
       active: route.name === 'me' || (route.name === 'profile' && route.handle === ME_HANDLE),
     },
   ]
+
+  function topbarTitle() {
+    if (route.name === 'home') return text.tonightWall
+    if (route.name === 'groups') return text.groups
+    if (route.name === 'group') return group ? displayGroupName(group, lang) : text.groups
+    if (route.name === 'me' || route.name === 'profile') return text.profile
+    if (route.name === 'tag') return `#${displayTag(route.tag, lang)}`
+    return 'Picabook'
+  }
 
   return (
     <div className="page">
@@ -264,13 +333,13 @@ export default function App() {
             <span className="brand-mark">P</span>
             <span>
               <strong>Picabook</strong>
-              <small>短句，過期就散</small>
+              <small>{text.tagline}</small>
             </span>
           </a>
           <nav className="side-nav">
             {navItems.map((item) => (
               <button
-                key={item.label}
+                key={item.id}
                 type="button"
                 className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
                 onClick={() => navigate(item.route)}
@@ -279,8 +348,9 @@ export default function App() {
               </button>
             ))}
           </nav>
+          <LangSwitch lang={lang} onChange={changeLang} />
           <div className="side-note">
-            <p>樣本資料只存在呢部瀏覽器。</p>
+            <p>{text.sampleNote}</p>
           </div>
         </aside>
 
@@ -290,43 +360,35 @@ export default function App() {
               <span className="brand-mark">P</span>
               <strong>Picabook</strong>
             </a>
-            <span className="topbar-copy">
-              {route.name === 'home' && '今晚牆'}
-              {route.name === 'groups' && '群組'}
-              {route.name === 'group' && (group?.name ?? '群組')}
-              {(route.name === 'me' || route.name === 'profile') && '個人主頁'}
-              {route.name === 'tag' && `#${route.tag}`}
-            </span>
+            <div className="topbar-actions">
+              <span className="topbar-copy">{topbarTitle()}</span>
+              <LangSwitch lang={lang} onChange={changeLang} />
+            </div>
           </header>
 
           {route.name === 'home' ? (
             <div className="layout-home">
               <div className="feed">
-                <Composer groupId={null} onPosted={refresh} />
+                <Composer groupId={null} lang={lang} onPosted={refresh} />
                 {homePosts.length === 0 ? (
-                  <EmptyState title="牆暫時係空嘅" body="寫低第一句，等佢慢慢消失。" />
+                  <EmptyState title={text.emptyWallTitle} body={text.emptyWallBody} />
                 ) : (
                   homePosts.map((post) => (
                     <PostCard
                       key={post.id}
                       post={post}
                       now={now}
-                      onOpenProfile={(handle) =>
-                        navigate(
-                          handle === ME_HANDLE
-                            ? { name: 'me' }
-                            : { name: 'profile', handle },
-                        )
-                      }
+                      lang={lang}
+                      onOpenProfile={openProfile}
                     />
                   ))
                 )}
               </div>
               <aside className="rail">
                 <section className="glass rail-card">
-                  <h2>熱門話題</h2>
+                  <h2>{text.trending}</h2>
                   {trending.length === 0 ? (
-                    <p>暫時未有話題。</p>
+                    <p>{text.noTags}</p>
                   ) : (
                     <ul className="trend-list">
                       {trending.map(([tag, count]) => (
@@ -344,7 +406,7 @@ export default function App() {
                   )}
                 </section>
                 <section className="glass rail-card">
-                  <h2>而家喺度</h2>
+                  <h2>{text.people}</h2>
                   <ul className="people-list">
                     {USERS.filter((user) => user.handle !== ME_HANDLE).map((user) => (
                       <li key={user.handle}>
@@ -355,9 +417,9 @@ export default function App() {
                             navigate({ name: 'profile', handle: user.handle })
                           }
                         >
-                          <Avatar handle={user.handle} size={32} />
+                          <Avatar user={user} lang={lang} size={32} />
                           <span>
-                            <strong>{user.name}</strong>
+                            <strong>{displayName(user, lang)}</strong>
                             <small>@{user.handle}</small>
                           </span>
                         </button>
@@ -376,9 +438,9 @@ export default function App() {
                 return (
                   <article key={item.id} className="glass group-card">
                     <div>
-                      <h2>{item.name}</h2>
-                      <p>{item.blurb}</p>
-                      <small>{item.memberHandles.length} 位成員</small>
+                      <h2>{displayGroupName(item, lang)}</h2>
+                      <p>{displayGroupBlurb(item, lang)}</p>
+                      <small>{text.members(item.memberHandles.length)}</small>
                     </div>
                     <div className="group-actions">
                       <button
@@ -386,14 +448,14 @@ export default function App() {
                         className="ghost"
                         onClick={() => navigate({ name: 'group', id: item.id })}
                       >
-                        進入
+                        {text.enter}
                       </button>
                       <button
                         type="button"
                         className={isJoined ? 'chip chip-on' : 'chip'}
                         onClick={() => setJoined(toggleGroup(item.id))}
                       >
-                        {isJoined ? '已加入' : '加入'}
+                        {isJoined ? text.joined : text.join}
                       </button>
                     </div>
                   </article>
@@ -404,56 +466,15 @@ export default function App() {
 
           {route.name === 'group' ? (
             group ? (
-              <div className="stack">
-                <section className="glass hero-card">
-                  <p className="eyebrow">群組</p>
-                  <h1>{group.name}</h1>
-                  <p>{group.blurb}</p>
-                  <div className="member-row">
-                    {group.memberHandles.map((handle) => (
-                      <button
-                        key={handle}
-                        type="button"
-                        className="identity"
-                        onClick={() =>
-                          navigate(
-                            handle === ME_HANDLE
-                              ? { name: 'me' }
-                              : { name: 'profile', handle },
-                          )
-                        }
-                      >
-                        <Avatar handle={handle} size={32} />
-                        <span>{userByHandle(handle)?.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-                <Composer groupId={group.id} onPosted={refresh} />
-                {posts.filter((post) => post.groupId === group.id).length === 0 ? (
-                  <EmptyState title="呢個群組仲未有短句" body="成為第一個開口嘅人。" />
-                ) : (
-                  posts
-                    .filter((post) => post.groupId === group.id)
-                    .map((post) => (
-                      <PostCard
-                        key={post.id}
-                        post={post}
-                        now={now}
-                        showGroupPill={false}
-                        onOpenProfile={(handle) =>
-                          navigate(
-                            handle === ME_HANDLE
-                              ? { name: 'me' }
-                              : { name: 'profile', handle },
-                          )
-                        }
-                      />
-                    ))
-                )}
-              </div>
+              <GroupPage
+                group={group}
+                posts={posts}
+                now={now}
+                lang={lang}
+                onPosted={refresh}
+              />
             ) : (
-              <EmptyState title="搵唔到呢個群組" body="返回群組列表再試。" />
+              <EmptyState title={text.missingGroupTitle} body={text.missingGroupBody} />
             )
           ) : null}
 
@@ -461,63 +482,53 @@ export default function App() {
             profileUser ? (
               <div className="stack">
                 <section className="glass hero-card profile-hero">
-                  <Avatar handle={profileUser.handle} size={72} />
+                  <Avatar user={profileUser} lang={lang} size={72} />
                   <div>
                     <p className="eyebrow">@{profileUser.handle}</p>
-                    <h1>{profileUser.name}</h1>
-                    <p>{profileUser.bio}</p>
-                    <small>{profilePosts.length} 則仍在牆上</small>
+                    <h1>{displayName(profileUser, lang)}</h1>
+                    <p>{displayBio(profileUser, lang)}</p>
+                    <small>{text.postsLeft(profilePosts.length)}</small>
                   </div>
                 </section>
                 {profileHandle === ME_HANDLE ? (
-                  <Composer groupId={null} onPosted={refresh} />
+                  <Composer groupId={null} lang={lang} onPosted={refresh} />
                 ) : null}
                 {profilePosts.length === 0 ? (
-                  <EmptyState title="未有仍然生效嘅短句" body="過期嘅內容已經離開呢頁。" />
+                  <EmptyState title={text.emptyProfileTitle} body={text.emptyProfileBody} />
                 ) : (
                   profilePosts.map((post) => (
                     <PostCard
                       key={post.id}
                       post={post}
                       now={now}
-                      onOpenProfile={(handle) =>
-                        navigate(
-                          handle === ME_HANDLE
-                            ? { name: 'me' }
-                            : { name: 'profile', handle },
-                        )
-                      }
+                      lang={lang}
+                      onOpenProfile={openProfile}
                     />
                   ))
                 )}
               </div>
             ) : (
-              <EmptyState title="搵唔到呢個人" body="可能用戶名寫錯咗。" />
+              <EmptyState title={text.missingUserTitle} body={text.missingUserBody} />
             )
           ) : null}
 
           {route.name === 'tag' ? (
             <div className="stack">
               <section className="glass hero-card">
-                <p className="eyebrow">話題</p>
-                <h1>#{route.tag}</h1>
-                <p>{tagPosts.length} 則仍然生效嘅短句</p>
+                <p className="eyebrow">{text.tagEyebrow}</p>
+                <h1>#{displayTag(route.tag, lang)}</h1>
+                <p>{text.tagCount(tagPosts.length)}</p>
               </section>
               {tagPosts.length === 0 ? (
-                <EmptyState title="呢個話題暫時冇內容" body="試吓其他 # 標籤。" />
+                <EmptyState title={text.emptyTagTitle} body={text.emptyTagBody} />
               ) : (
                 tagPosts.map((post) => (
                   <PostCard
                     key={post.id}
                     post={post}
                     now={now}
-                    onOpenProfile={(handle) =>
-                      navigate(
-                        handle === ME_HANDLE
-                          ? { name: 'me' }
-                          : { name: 'profile', handle },
-                      )
-                    }
+                    lang={lang}
+                    onOpenProfile={openProfile}
                   />
                 ))
               )}
@@ -526,10 +537,10 @@ export default function App() {
         </main>
       </div>
 
-      <nav className="bottom-nav glass" aria-label="主要導覽">
+      <nav className="bottom-nav glass" aria-label={text.navAria}>
         {navItems.map((item) => (
           <button
-            key={item.label}
+            key={item.id}
             type="button"
             className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
             onClick={() => navigate(item.route)}
@@ -538,6 +549,64 @@ export default function App() {
           </button>
         ))}
       </nav>
+    </div>
+  )
+}
+
+function GroupPage({
+  group,
+  posts,
+  now,
+  lang,
+  onPosted,
+}: {
+  group: Group
+  posts: Post[]
+  now: number
+  lang: Lang
+  onPosted: () => void
+}) {
+  const text = copy[lang]
+  const groupPosts = posts.filter((post) => post.groupId === group.id)
+
+  return (
+    <div className="stack">
+      <section className="glass hero-card">
+        <p className="eyebrow">{text.groupEyebrow}</p>
+        <h1>{displayGroupName(group, lang)}</h1>
+        <p>{displayGroupBlurb(group, lang)}</p>
+        <div className="member-row">
+          {group.memberHandles.map((handle) => {
+            const user = userByHandle(handle)
+            return (
+              <button
+                key={handle}
+                type="button"
+                className="identity"
+                onClick={() => openProfile(handle)}
+              >
+                <Avatar user={user} lang={lang} size={32} />
+                <span>{user ? displayName(user, lang) : handle}</span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+      <Composer groupId={group.id} lang={lang} onPosted={onPosted} />
+      {groupPosts.length === 0 ? (
+        <EmptyState title={text.emptyGroupTitle} body={text.emptyGroupBody} />
+      ) : (
+        groupPosts.map((post) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            now={now}
+            lang={lang}
+            showGroupPill={false}
+            onOpenProfile={openProfile}
+          />
+        ))
+      )}
     </div>
   )
 }

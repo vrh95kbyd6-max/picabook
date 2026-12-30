@@ -1,6 +1,6 @@
 # Picabook
 
-短句社交牆：每則貼文最多 60 字，可選 1 小時、1 日或 7 日後消失。玻璃質感介面，支援 `#` 話題與 `@` 提及，以及群組與個人主頁。
+短句社交牆 / A short-note wall: posts are capped at 60 characters and can disappear after 1 hour, 1 day, or 7 days. Glass UI, `#` topics, `@` mentions, groups, profiles, and a 中文 / EN switch.
 
 ## 本機執行
 

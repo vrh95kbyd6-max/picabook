@@ -171,9 +171,27 @@ h2 {
   color: var(--text);
 }
 
+.lang-switch {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lang-switch .chip {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
 .side-note {
   margin-top: auto;
   font-size: 13px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .main {
@@ -484,6 +502,14 @@ h2 {
 
   .topbar {
     display: flex;
+    gap: 8px;
+  }
+
+  .topbar-copy {
+    max-width: 88px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .bottom-nav {
