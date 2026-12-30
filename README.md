@@ -2,7 +2,9 @@
 
 短句社交牆 / A short-note wall: posts are capped at 60 characters and can disappear after 1 hour, 1 day, or 7 days. Glass UI, `#` topics, `@` mentions, groups, profiles, and a 中文 / EN switch.
 
-Accounts, posts, follows, and group chats are stored on the server, so different people can see and reply to each other.
+Sign in with Google, Apple, or an email code. Accounts, posts, follows, direct messages, and group chats are stored on the server.
+
+Google needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Apple needs `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY`. Email codes are sent when `RESEND_API_KEY` is set.
 
 ## 本機執行
 

@@ -1,8 +1,6 @@
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
-import { promisify } from 'node:util'
+import { createHash, randomBytes } from 'node:crypto'
 import { sql } from './db'
 
-const scrypt = promisify(scryptCallback)
 const COOKIE = 'picabook_session'
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -54,17 +52,6 @@ export function normalizeHandle(handle: string) {
 
 export function validHandle(handle: string) {
   return /^[a-z0-9_]{3,16}$/.test(handle)
-}
-
-export async function hashPassword(password: string, salt: string) {
-  const derived = (await scrypt(password, salt, 32)) as Buffer
-  return derived.toString('hex')
-}
-
-export function passwordsMatch(left: string, right: string) {
-  const a = Buffer.from(left, 'hex')
-  const b = Buffer.from(right, 'hex')
-  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 function hashToken(token: string) {

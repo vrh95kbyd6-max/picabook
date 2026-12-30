@@ -19,11 +19,12 @@ import {
 import {
   currentHandle,
   getSessionHandle,
-  loginAccount,
+  loadProviders,
   logoutAccount,
-  registerAccount,
   restoreSession,
+  startEmailSignIn,
   updateProfile,
+  verifyEmailSignIn,
 } from './auth'
 import { copy, loadLang, remainingLabel, saveLang, type Lang } from './i18n'
 import { applyTheme, loadTheme, type Theme } from './theme'
@@ -470,36 +471,46 @@ function AuthScreen({
   onAuthed: () => void
 }) {
   const text = copy[lang]
-  const [mode, setMode] = useState<'login' | 'register'>('register')
-  const [handle, setHandle] = useState('')
-  const [name, setName] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false)
+  const [previewCode, setPreviewCode] = useState('')
+  const [providers, setProviders] = useState({ google: false, apple: false })
+  const [error, setError] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('auth') === 'failed'
+      ? 'failed'
+      : '',
+  )
   const [busy, setBusy] = useState(false)
 
-  async function submit() {
+  useEffect(() => {
+    void loadProviders()
+      .then((next) => setProviders({ google: next.google, apple: next.apple }))
+      .catch(() => undefined)
+  }, [])
+
+  async function sendCode() {
     setBusy(true)
     setError('')
     try {
-      if (mode === 'register') {
-        await registerAccount({ handle, name, password })
-      } else {
-        await loginAccount(handle, password)
-      }
+      const result = await startEmailSignIn(email)
+      setSent(true)
+      setPreviewCode(result.previewCode ?? '')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'login')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function confirmCode() {
+    setBusy(true)
+    setError('')
+    try {
+      await verifyEmailSignIn(email, code)
       onAuthed()
     } catch (caught) {
-      const code = caught instanceof Error ? caught.message : 'login'
-      setError(
-        code === 'handle'
-          ? text.handleError
-          : code === 'taken'
-            ? text.takenError
-            : code === 'name'
-              ? text.nameError
-              : code === 'password'
-                ? text.passwordError
-                : text.loginError,
-      )
+      setError(caught instanceof Error ? caught.message : 'code')
     } finally {
       setBusy(false)
     }
@@ -513,49 +524,62 @@ function AuthScreen({
         <h1>Picabook</h1>
         <LangSwitch lang={lang} onChange={onLang} />
         <ThemeSwitch theme={theme} lang={lang} onChange={onTheme} />
-        <div className="auth-tabs">
-          <button
-            type="button"
-            className={mode === 'register' ? 'chip chip-on' : 'chip'}
-            onClick={() => setMode('register')}
-          >
-            {text.register}
-          </button>
-          <button
-            type="button"
-            className={mode === 'login' ? 'chip chip-on' : 'chip'}
-            onClick={() => setMode('login')}
-          >
-            {text.login}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="ghost auth-provider"
+          disabled={!providers.google}
+          onClick={() => {
+            window.location.href = '/api/auth/google'
+          }}
+        >
+          {providers.google ? text.googleSignIn : text.googleUnavailable}
+        </button>
+        <button
+          type="button"
+          className="ghost auth-provider"
+          disabled={!providers.apple}
+          onClick={() => {
+            window.location.href = '/api/auth/apple'
+          }}
+        >
+          {providers.apple ? text.appleSignIn : text.appleUnavailable}
+        </button>
         <label>
-          {text.handleLabel}
+          {text.emailLabel}
           <input
-            value={handle}
+            value={email}
+            type="email"
             autoCapitalize="none"
             autoCorrect="off"
-            onChange={(event) => setHandle(event.target.value)}
+            onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        {mode === 'register' ? (
+        {sent ? (
           <label>
-            {text.nameLabel}
-            <input value={name} onChange={(event) => setName(event.target.value)} />
+            {text.emailCodeLabel}
+            <input
+              value={code}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
           </label>
         ) : null}
-        <label>
-          {text.passwordLabel}
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
-        {error ? <p className="auth-error">{error}</p> : null}
-        <button type="button" className="primary" disabled={busy} onClick={() => void submit()}>
-          {mode === 'register' ? text.register : text.login}
-        </button>
+        {previewCode ? <p className="auth-note">{text.localCode(previewCode)}</p> : null}
+        {error ? (
+          <p className="auth-error">
+            {error === 'email' ? text.emailError : error === 'code' ? text.codeError : text.loginError}
+          </p>
+        ) : null}
+        {sent ? (
+          <button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void confirmCode()}>
+            {text.verifyCode}
+          </button>
+        ) : (
+          <button type="button" className="primary" disabled={busy} onClick={() => void sendCode()}>
+            {text.sendCode}
+          </button>
+        )}
       </section>
     </div>
   )

@@ -42,14 +42,17 @@ export async function restoreSession(): Promise<string | null> {
   }
 }
 
-export async function registerAccount(input: {
-  handle: string
-  name: string
-  password: string
-}): Promise<User> {
+export async function startEmailSignIn(email: string) {
+  return api<{ ok: true; previewCode?: string }>('/api/auth/email/start', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export async function verifyEmailSignIn(email: string, code: string): Promise<User> {
   const account = await api<{ handle: string; name: string; bio: string; accent: string }>(
-    '/api/auth/register',
-    { method: 'POST', body: JSON.stringify(input) },
+    '/api/auth/email/verify',
+    { method: 'POST', body: JSON.stringify({ email, code }) },
   )
   sessionHandle = account.handle
   const user = toUser(account)
@@ -57,15 +60,10 @@ export async function registerAccount(input: {
   return user
 }
 
-export async function loginAccount(handle: string, password: string): Promise<User> {
-  const account = await api<{ handle: string; name: string; bio: string; accent: string }>(
-    '/api/auth/login',
-    { method: 'POST', body: JSON.stringify({ handle, password }) },
+export async function loadProviders() {
+  return api<{ google: boolean; apple: boolean; email: boolean; localEmailPreview: boolean }>(
+    '/api/auth/providers',
   )
-  sessionHandle = account.handle
-  const user = toUser(account)
-  rememberUsers([user])
-  return user
 }
 
 export async function logoutAccount() {

@@ -1029,9 +1029,19 @@ h2 {
   color: var(--text);
 }
 
-.auth-error {
+.auth-error,
+.auth-note {
   margin: 0;
   color: var(--warn);
+}
+
+.auth-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-provider {
+  width: 100%;
 }
 
 .logout-btn {
