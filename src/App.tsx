@@ -145,9 +145,17 @@ function Composer({
             </button>
           ))}
         </div>
-        <span className={remaining <= 10 ? 'counter counter-warn' : 'counter'}>
-          {draft.length}/{MAX_POST_LENGTH}
-        </span>
+        <div className="counter-wrap">
+          <span className="meter-track" aria-hidden="true">
+            <span
+              className="meter"
+              style={{ width: `${(draft.length / MAX_POST_LENGTH) * 100}%` }}
+            />
+          </span>
+          <span className={remaining <= 10 ? 'counter counter-warn' : 'counter'}>
+            {draft.length}/{MAX_POST_LENGTH}
+          </span>
+        </div>
       </div>
       <button type="button" className="primary" disabled={!canPost} onClick={submit}>
         {text.publish}
