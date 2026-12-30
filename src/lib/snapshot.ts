@@ -43,7 +43,8 @@ function stamp(value: string | number) {
 
 export async function loadSnapshot(handle: string) {
   const now = Date.now()
-  const [users, posts, likes, comments, messages, members, follows, notices, joined] = await Promise.all([
+  const [users, posts, likes, comments, messages, members, follows, notices, joined, threads, dmMessages] =
+    await Promise.all([
     sql<UserRow>('select handle, name, bio, accent from accounts order by created_at asc'),
     sql<PostRow>(
       'select id, author_handle, body, created_at, expires_at, ttl, group_id from posts where expires_at > $1 order by created_at desc',
@@ -61,6 +62,24 @@ export async function loadSnapshot(handle: string) {
       [handle],
     ),
     sql<{ group_id: string }>('select group_id from group_members where handle = $1', [handle]),
+    sql<{ id: string; handle_a: string; handle_b: string; created_at: string | number }>(
+      'select id, handle_a, handle_b, created_at from dm_threads where handle_a = $1 or handle_b = $1',
+      [handle],
+    ),
+    sql<{
+      id: string
+      thread_id: string
+      author_handle: string
+      body: string
+      created_at: string | number
+    }>(
+      `select m.id, m.thread_id, m.author_handle, m.body, m.created_at
+       from dm_messages m
+       join dm_threads t on t.id = m.thread_id
+       where t.handle_a = $1 or t.handle_b = $1
+       order by m.created_at asc`,
+      [handle],
+    ),
   ])
 
   const likedBy = new Map<string, string[]>()
@@ -109,6 +128,18 @@ export async function loadSnapshot(handle: string) {
     members: members,
     joinedGroupIds: joined.map((row) => row.group_id),
     follows,
+    threads: threads.map((thread) => ({
+      id: thread.id,
+      handle: thread.handle_a === handle ? thread.handle_b : thread.handle_a,
+      createdAt: stamp(thread.created_at),
+    })),
+    dmMessages: dmMessages.map((message) => ({
+      id: message.id,
+      threadId: message.thread_id,
+      authorHandle: message.author_handle,
+      body: message.body,
+      createdAt: stamp(message.created_at),
+    })),
     notices: notices.map((notice) => ({
       id: notice.id,
       toHandle: notice.to_handle,

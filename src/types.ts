@@ -39,6 +39,20 @@ export type ChatMessage = {
   createdAt: number
 }
 
+export type DmThread = {
+  id: string
+  handle: string
+  createdAt: number
+}
+
+export type DmMessage = {
+  id: string
+  threadId: string
+  authorHandle: string
+  body: string
+  createdAt: number
+}
+
 export type Comment = {
   id: string
   postId: string
@@ -47,7 +61,7 @@ export type Comment = {
   createdAt: number
 }
 
-export type NoticeKind = 'like' | 'comment' | 'follow' | 'mention'
+export type NoticeKind = 'like' | 'comment' | 'follow' | 'mention' | 'message'
 
 export type Notice = {
   id: string
@@ -65,6 +79,8 @@ export type Route =
   | { name: 'alerts' }
   | { name: 'groups' }
   | { name: 'group'; id: string }
+  | { name: 'messages' }
+  | { name: 'dm'; handle: string }
   | { name: 'me' }
   | { name: 'profile'; handle: string }
   | { name: 'tag'; tag: string }

@@ -37,11 +37,13 @@ import {
   loadSnapshot,
   markNoticesRead,
   sendChatMessage,
+  sendDm,
+  startDm,
   toggleFollow,
   toggleGroup,
   toggleLike,
 } from './store'
-import type { ChatMessage, Comment, Group, Notice, Post, Route, TtlId, User } from './types'
+import type { ChatMessage, Comment, DmMessage, DmThread, Group, Notice, Post, Route, TtlId, User } from './types'
 
 function NavIcon({ id }: { id: string }) {
   if (id === 'home') {
@@ -70,6 +72,16 @@ function NavIcon({ id }: { id: string }) {
         <path
           fill="currentColor"
           d="M12 3.2A5.3 5.3 0 0 0 6.7 8.5v2.1L5 13.4V15h14v-1.6l-1.7-2.8V8.5A5.3 5.3 0 0 0 12 3.2Zm-2.2 13.3a2.2 2.2 0 0 0 4.4 0h-4.4Z"
+        />
+      </svg>
+    )
+  }
+  if (id === 'messages') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v8A1.5 1.5 0 0 1 19 15.5H9.2L5 19v-3.5H5A1.5 1.5 0 0 1 3.5 14V6A1.5 1.5 0 0 1 5 4.5Z"
         />
       </svg>
     )
@@ -553,6 +565,8 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'home' })
   const [posts, setPosts] = useState<Post[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [threads, setThreads] = useState<DmThread[]>([])
+  const [dmMessages, setDmMessages] = useState<DmMessage[]>([])
   const [joined, setJoined] = useState<string[]>([])
   const [comments, setComments] = useState<Comment[]>([])
   const [follows, setFollows] = useState<{ follower: string; following: string }[]>([])
@@ -603,6 +617,8 @@ export default function App() {
     const snapshot = await loadSnapshot()
     setPosts(snapshot.posts)
     setMessages(snapshot.messages)
+    setThreads(snapshot.threads ?? [])
+    setDmMessages(snapshot.dmMessages ?? [])
     setJoined(snapshot.joinedGroupIds)
     setComments(snapshot.comments)
     setFollows(snapshot.follows)
@@ -684,6 +700,12 @@ export default function App() {
       active: route.name === 'groups' || route.name === 'group',
     },
     {
+      id: 'messages',
+      label: text.messages,
+      route: { name: 'messages' },
+      active: route.name === 'messages' || route.name === 'dm',
+    },
+    {
       id: 'alerts',
       label: unread ? `${text.alerts} ${unread}` : text.alerts,
       route: { name: 'alerts' },
@@ -729,7 +751,7 @@ export default function App() {
   }
 
   return (
-    <div className={route.name === 'group' ? 'page page-chat' : 'page'}>
+    <div className={route.name === 'group' || route.name === 'dm' ? 'page page-chat' : 'page'}>
       <div className="aurora" aria-hidden="true" />
       <div className="app-shell">
         <aside className="sidebar glass">
@@ -913,7 +935,9 @@ export default function App() {
                         ? text.commentNotice
                         : notice.kind === 'follow'
                           ? text.followNotice
-                          : text.mentionNotice
+                          : notice.kind === 'message'
+                            ? text.messageNotice
+                            : text.mentionNotice
                   return (
                     <button
                       key={notice.id}
@@ -921,7 +945,8 @@ export default function App() {
                       className="glass group-card identity"
                       onClick={() => {
                         void markNoticesRead().then(() => refresh())
-                        openProfile(notice.fromHandle)
+                        if (notice.kind === 'message') navigate({ name: 'dm', handle: notice.fromHandle })
+                        else openProfile(notice.fromHandle)
                       }}
                     >
                       <Avatar user={from} lang={lang} />
@@ -976,6 +1001,74 @@ export default function App() {
             </div>
           ) : null}
 
+          {route.name === 'messages' ? (
+            <div className="stack">
+              {threads.length === 0 ? <EmptyState title={text.emptyMessagesTitle} /> : null}
+              {threads
+                .map((thread) => {
+                  const last = [...dmMessages].reverse().find((message) => message.threadId === thread.id)
+                  return { thread, last }
+                })
+                .sort((a, b) => (b.last?.createdAt ?? b.thread.createdAt) - (a.last?.createdAt ?? a.thread.createdAt))
+                .map(({ thread, last }) => {
+                  const person = userByHandle(thread.handle)
+                  return (
+                    <article key={thread.id} className="glass group-card chat-row">
+                      <button
+                        type="button"
+                        className="chat-row-main"
+                        onClick={() => navigate({ name: 'dm', handle: thread.handle })}
+                      >
+                        <Avatar user={person} lang={lang} size={36} />
+                        <span>
+                          <strong>{person ? displayName(person, lang) : thread.handle}</strong>
+                          <small>{last ? last.body : `@${thread.handle}`}</small>
+                        </span>
+                      </button>
+                    </article>
+                  )
+                })}
+              <section className="glass rail-card">
+                <h2>{text.newMessage}</h2>
+                <ul className="people-list">
+                  {listKnownUsers()
+                    .filter((user) => user.handle !== currentHandle())
+                    .map((user) => (
+                      <li key={user.handle}>
+                        <button
+                          type="button"
+                          className="identity"
+                          onClick={() => {
+                            void startDm(user.handle).then(() => {
+                              void refresh()
+                              navigate({ name: 'dm', handle: user.handle })
+                            })
+                          }}
+                        >
+                          <Avatar user={user} lang={lang} size={32} />
+                          <span>
+                            <strong>{displayName(user, lang)}</strong>
+                            <small>@{user.handle}</small>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            </div>
+          ) : null}
+
+          {route.name === 'dm' ? (
+            <DmPage
+              key={route.handle}
+              handle={route.handle}
+              thread={threads.find((thread) => thread.handle === route.handle)}
+              messages={dmMessages}
+              lang={lang}
+              onReady={refresh}
+            />
+          ) : null}
+
           {route.name === 'group' ? (
             group ? (
               <GroupPage
@@ -1015,27 +1108,41 @@ export default function App() {
                   </div>
                 </section>
                 {profileHandle !== currentHandle() ? (
-                  <button
-                    type="button"
-                    className={
-                      follows.some(
+                  <>
+                    <button
+                      type="button"
+                      className={
+                        follows.some(
+                          (edge) =>
+                            edge.follower === currentHandle() && edge.following === profileUser.handle,
+                        )
+                          ? 'chip chip-on'
+                          : 'primary'
+                      }
+                      onClick={() => {
+                        void toggleFollow(profileUser.handle).then(() => refresh())
+                      }}
+                    >
+                      {follows.some(
                         (edge) =>
                           edge.follower === currentHandle() && edge.following === profileUser.handle,
                       )
-                        ? 'chip chip-on'
-                        : 'primary'
-                    }
-                    onClick={() => {
-                      void toggleFollow(profileUser.handle).then(() => refresh())
-                    }}
-                  >
-                    {follows.some(
-                      (edge) =>
-                        edge.follower === currentHandle() && edge.following === profileUser.handle,
-                    )
-                      ? text.following
-                      : text.follow}
-                  </button>
+                        ? text.following
+                        : text.follow}
+                    </button>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => {
+                        void startDm(profileUser.handle).then(() => {
+                          void refresh()
+                          navigate({ name: 'dm', handle: profileUser.handle })
+                        })
+                      }}
+                    >
+                      {text.message}
+                    </button>
+                  </>
                 ) : (
                   <ProfileEditor lang={lang} onSaved={refresh} />
                 )}
@@ -1276,6 +1383,163 @@ function GroupPage({
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+function DmPage({
+  handle,
+  thread,
+  messages,
+  lang,
+  onReady,
+}: {
+  handle: string
+  thread?: DmThread
+  messages: DmMessage[]
+  lang: Lang
+  onReady: () => void
+}) {
+  const text = copy[lang]
+  const person = userByHandle(handle)
+  const threadMessages = thread ? messages.filter((message) => message.threadId === thread.id) : []
+  const [draft, setDraft] = useState('')
+  const [followBottom, setFollowBottom] = useState(true)
+  const [ready, setReady] = useState(Boolean(thread))
+  const threadRef = useRef<HTMLDivElement>(null)
+  const canSend = ready && Boolean(thread) && draft.trim().length > 0 && draft.length <= MAX_CHAT_LENGTH
+
+  useEffect(() => {
+    let cancelled = false
+    void startDm(handle)
+      .then(() => {
+        if (!cancelled) {
+          setReady(true)
+          onReady()
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setReady(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [handle])
+
+  function scrollThreadToBottom() {
+    const threadEl = threadRef.current
+    if (!threadEl) return
+    threadEl.scrollTop = threadEl.scrollHeight
+  }
+
+  useEffect(() => {
+    if (followBottom) scrollThreadToBottom()
+  }, [threadMessages.length, followBottom])
+
+  function submit() {
+    if (!canSend || !thread) return
+    void sendDm(thread.id, draft).then(() => {
+      setDraft('')
+      onReady()
+    })
+  }
+
+  if (!person && ready) {
+    return <EmptyState title={text.missingChatTitle} />
+  }
+
+  return (
+    <div className="chat-shell glass">
+      <header className="chat-header">
+        <button type="button" className="ghost" onClick={() => navigate({ name: 'messages' })}>
+          {text.back}
+        </button>
+        <div>
+          <h1>{person ? displayName(person, lang) : handle}</h1>
+          <small>@{handle}</small>
+        </div>
+      </header>
+      <div
+        className="chat-thread"
+        ref={threadRef}
+        onScroll={(event) => {
+          const threadEl = event.currentTarget
+          const distance = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight
+          setFollowBottom(distance < 48)
+        }}
+      >
+        <div className="chat-messages">
+          {threadMessages.length === 0 ? (
+            <EmptyState title={text.emptyGroupTitle} />
+          ) : (
+            threadMessages.map((message) => {
+              const mine = message.authorHandle === currentHandle()
+              const author = userByHandle(message.authorHandle)
+              return (
+                <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>
+                  {mine ? null : (
+                    <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
+                      <Avatar user={author} lang={lang} size={28} />
+                    </button>
+                  )}
+                  <div className={mine ? 'bubble bubble-mine' : 'bubble'}>
+                    {mine ? null : (
+                      <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                    )}
+                    <RichText
+                      text={message.body}
+                      onTag={(tag) => navigate({ name: 'tag', tag })}
+                      onMention={(mention) => openProfile(mention)}
+                    />
+                    <time>{formatChatTime(message.createdAt, lang)}</time>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+      </div>
+      {followBottom ? null : (
+        <button
+          type="button"
+          className="follow-bottom"
+          onClick={() => {
+            setFollowBottom(true)
+            scrollThreadToBottom()
+          }}
+        >
+          {text.latest}
+        </button>
+      )}
+      <form
+        className="chat-composer"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        <label className="sr-only" htmlFor="dm-input">
+          {text.chatPlaceholder}
+        </label>
+        <textarea
+          id="dm-input"
+          rows={1}
+          value={draft}
+          maxLength={MAX_CHAT_LENGTH}
+          placeholder={text.chatPlaceholder}
+          onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHAT_LENGTH))}
+          onFocus={() => window.scrollTo(0, 0)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              submit()
+            }
+          }}
+        />
+        <button type="submit" className="primary chat-send" disabled={!canSend}>
+          {text.send}
+        </button>
+      </form>
     </div>
   )
 }

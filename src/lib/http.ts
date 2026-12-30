@@ -139,7 +139,7 @@ export function newId(prefix: string) {
 export async function addNotice(input: {
   toHandle: string
   fromHandle: string
-  kind: 'like' | 'comment' | 'follow' | 'mention'
+  kind: 'like' | 'comment' | 'follow' | 'mention' | 'message'
   postId?: string
 }) {
   if (!input.toHandle || input.toHandle === input.fromHandle) return

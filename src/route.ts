@@ -9,6 +9,8 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'alerts') return { name: 'alerts' }
   if (parts[0] === 'groups' && parts[1]) return { name: 'group', id: parts[1] }
   if (parts[0] === 'groups') return { name: 'groups' }
+  if (parts[0] === 'messages' && parts[1]) return { name: 'dm', handle: parts[1] }
+  if (parts[0] === 'messages') return { name: 'messages' }
   if (parts[0] === 'me') return { name: 'me' }
   if (parts[0] === 'u' && parts[1]) return { name: 'profile', handle: parts[1] }
   if (parts[0] === 'tag' && parts[1]) return { name: 'tag', tag: parts[1] }
@@ -27,6 +29,10 @@ export function routeToHash(route: Route): string {
       return '#/groups'
     case 'group':
       return `#/groups/${encodeURIComponent(route.id)}`
+    case 'messages':
+      return '#/messages'
+    case 'dm':
+      return `#/messages/${encodeURIComponent(route.handle)}`
     case 'me':
       return '#/me'
     case 'profile':

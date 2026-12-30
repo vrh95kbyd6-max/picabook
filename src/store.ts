@@ -1,6 +1,6 @@
 import { api } from './api'
 import { rememberUsers } from './data'
-import type { ChatMessage, Comment, Notice, Post, TtlId, User } from './types'
+import type { ChatMessage, Comment, DmMessage, DmThread, Notice, Post, TtlId, User } from './types'
 
 export type FollowEdge = {
   follower: string
@@ -16,6 +16,8 @@ export type Snapshot = {
   joinedGroupIds: string[]
   follows: FollowEdge[]
   notices: Notice[]
+  threads: DmThread[]
+  dmMessages: DmMessage[]
 }
 
 export async function loadSnapshot(): Promise<Snapshot> {
@@ -57,4 +59,15 @@ export async function sendChatMessage(groupId: string, body: string) {
 
 export async function toggleGroup(groupId: string) {
   await api('/api/groups', { method: 'POST', body: JSON.stringify({ groupId }) })
+}
+
+export async function startDm(handle: string) {
+  return api<{ id: string; handle: string }>('/api/dms', {
+    method: 'POST',
+    body: JSON.stringify({ handle }),
+  })
+}
+
+export async function sendDm(threadId: string, body: string) {
+  await api('/api/dms/messages', { method: 'POST', body: JSON.stringify({ threadId, body }) })
 }
