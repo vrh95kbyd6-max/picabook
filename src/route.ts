@@ -5,6 +5,8 @@ export function parseHash(hash: string): Route {
   const parts = path.split('/').filter(Boolean)
 
   if (parts.length === 0) return { name: 'home' }
+  if (parts[0] === 'search') return { name: 'search' }
+  if (parts[0] === 'alerts') return { name: 'alerts' }
   if (parts[0] === 'groups' && parts[1]) return { name: 'group', id: parts[1] }
   if (parts[0] === 'groups') return { name: 'groups' }
   if (parts[0] === 'me') return { name: 'me' }
@@ -17,6 +19,10 @@ export function routeToHash(route: Route): string {
   switch (route.name) {
     case 'home':
       return '#/'
+    case 'search':
+      return '#/search'
+    case 'alerts':
+      return '#/alerts'
     case 'groups':
       return '#/groups'
     case 'group':

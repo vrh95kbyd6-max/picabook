@@ -21,6 +21,7 @@ import {
   loginAccount,
   logoutAccount,
   registerAccount,
+  updateProfile,
 } from './auth'
 import { copy, loadLang, remainingLabel, saveLang, type Lang } from './i18n'
 import { applyTheme, loadTheme, type Theme } from './theme'
@@ -28,14 +29,22 @@ import { RichText } from './richText'
 import { displayTag, extractTags, tagsMatch } from './tags'
 import { navigate, parseHash } from './route'
 import {
+  addComment,
   createPost,
+  deletePost,
+  loadComments,
+  loadFollows,
   loadJoinedGroupIds,
   loadLivePosts,
   loadMessages,
+  loadNotices,
+  markNoticesRead,
   sendChatMessage,
+  toggleFollow,
   toggleGroup,
+  toggleLike,
 } from './store'
-import type { ChatMessage, Group, Post, Route, TtlId, User } from './types'
+import type { ChatMessage, Comment, Group, Notice, Post, Route, TtlId, User } from './types'
 
 function NavIcon({ id }: { id: string }) {
   if (id === 'home') {
@@ -44,6 +53,26 @@ function NavIcon({ id }: { id: string }) {
         <path
           fill="currentColor"
           d="M12 3.2 3.8 10.1a1 1 0 0 0-.3.74V20a1 1 0 0 0 1 1h5.2v-6.1h4.6V21H19.5a1 1 0 0 0 1-1v-9.16a1 1 0 0 0-.3-.74L12 3.2Z"
+        />
+      </svg>
+    )
+  }
+  if (id === 'search') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"
+        />
+      </svg>
+    )
+  }
+  if (id === 'alerts') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 3.2A5.3 5.3 0 0 0 6.7 8.5v2.1L5 13.4V15h14v-1.6l-1.7-2.8V8.5A5.3 5.3 0 0 0 12 3.2Zm-2.2 13.3a2.2 2.2 0 0 0 4.4 0h-4.4Z"
         />
       </svg>
     )
@@ -241,17 +270,27 @@ function PostCard({
   post,
   now,
   lang,
+  comments,
   onOpenProfile,
+  onChanged,
   showGroupPill = true,
 }: {
   post: Post
   now: number
   lang: Lang
+  comments: Comment[]
   onOpenProfile: (handle: string) => void
+  onChanged: () => void
   showGroupPill?: boolean
 }) {
+  const text = copy[lang]
   const author = userByHandle(post.authorHandle)
   const group = post.groupId ? groupById(post.groupId) : undefined
+  const likedBy = post.likedBy ?? []
+  const liked = likedBy.includes(currentHandle())
+  const postComments = comments.filter((comment) => comment.postId === post.id)
+  const [commentDraft, setCommentDraft] = useState('')
+  const [showComments, setShowComments] = useState(false)
 
   return (
     <article className="glass post-card">
@@ -289,7 +328,109 @@ function PostCard({
           {displayGroupName(group, lang)}
         </button>
       ) : null}
+      <div className="post-actions">
+        <button
+          type="button"
+          className={liked ? 'chip chip-on' : 'chip'}
+          onClick={() => {
+            toggleLike(post.id)
+            onChanged()
+          }}
+        >
+          {liked ? text.liked : text.like} · {likedBy.length}
+        </button>
+        <button type="button" className="chip" onClick={() => setShowComments((value) => !value)}>
+          {text.comment} · {postComments.length}
+        </button>
+        {post.authorHandle === currentHandle() ? (
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              deletePost(post.id)
+              onChanged()
+            }}
+          >
+            {text.deletePost}
+          </button>
+        ) : null}
+      </div>
+      {showComments ? (
+        <div className="comment-box">
+          {postComments.map((comment) => {
+            const commenter = userByHandle(comment.authorHandle)
+            return (
+              <p key={comment.id}>
+                <button type="button" className="text-link" onClick={() => onOpenProfile(comment.authorHandle)}>
+                  {commenter ? displayName(commenter, lang) : comment.authorHandle}
+                </button>{' '}
+                {comment.body}
+              </p>
+            )
+          })}
+          <form
+            className="comment-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              addComment(post.id, commentDraft)
+              setCommentDraft('')
+              onChanged()
+            }}
+          >
+            <input
+              value={commentDraft}
+              maxLength={120}
+              placeholder={text.commentPlaceholder}
+              onChange={(event) => setCommentDraft(event.target.value)}
+            />
+            <button type="submit" className="chip" disabled={!commentDraft.trim()}>
+              {text.send}
+            </button>
+          </form>
+        </div>
+      ) : null}
     </article>
+  )
+}
+
+function ProfileEditor({ lang, onSaved }: { lang: Lang; onSaved: () => void }) {
+  const text = copy[lang]
+  const user = userByHandle(currentHandle())
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState(user?.name ?? '')
+  const [bio, setBio] = useState(user?.bio ?? '')
+
+  if (!open) {
+    return (
+      <button type="button" className="ghost" onClick={() => setOpen(true)}>
+        {text.editProfile}
+      </button>
+    )
+  }
+
+  return (
+    <form
+      className="glass profile-editor"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (updateProfile({ name, bio })) {
+          setOpen(false)
+          onSaved()
+        }
+      }}
+    >
+      <label>
+        {text.nameLabel}
+        <input value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label>
+        {text.bioLabel}
+        <input value={bio} onChange={(event) => setBio(event.target.value)} />
+      </label>
+      <button type="submit" className="primary">
+        {text.saveProfile}
+      </button>
+    </form>
   )
 }
 
@@ -415,6 +556,11 @@ export default function App() {
   const [posts, setPosts] = useState<Post[]>(() => loadLivePosts())
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages())
   const [joined, setJoined] = useState<string[]>(() => loadJoinedGroupIds())
+  const [comments, setComments] = useState<Comment[]>(() => loadComments())
+  const [follows, setFollows] = useState(() => loadFollows())
+  const [notices, setNotices] = useState<Notice[]>(() => loadNotices())
+  const [feedMode, setFeedMode] = useState<'all' | 'following'>('all')
+  const [query, setQuery] = useState('')
   const [now, setNow] = useState(() => Date.now())
   const [lang, setLang] = useState<Lang>(() => loadLang())
   const [theme, setTheme] = useState<Theme>(() => loadTheme())
@@ -449,6 +595,9 @@ export default function App() {
     setPosts(loadLivePosts(stamp))
     setMessages(loadMessages())
     setJoined(loadJoinedGroupIds())
+    setComments(loadComments())
+    setFollows(loadFollows())
+    setNotices(loadNotices())
   }
 
   function changeLang(next: Lang) {
@@ -464,7 +613,17 @@ export default function App() {
     applyTheme(theme)
   }, [theme])
 
-  const homePosts = posts
+
+  const followingHandles = follows
+    .filter((edge) => edge.follower === currentHandle())
+    .map((edge) => edge.following)
+  const homePosts =
+    feedMode === 'following'
+      ? posts.filter(
+          (post) =>
+            post.authorHandle === currentHandle() || followingHandles.includes(post.authorHandle),
+        )
+      : posts
   const group = route.name === 'group' ? groupById(route.id) : undefined
   const profileHandle =
     route.name === 'me'
@@ -493,13 +652,26 @@ export default function App() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
   }, [posts, lang])
 
+  const unread = notices.filter((notice) => !notice.read).length
   const navItems: { id: string; label: string; route: Route; active: boolean }[] = [
     { id: 'home', label: text.home, route: { name: 'home' }, active: route.name === 'home' },
+    {
+      id: 'search',
+      label: text.search,
+      route: { name: 'search' },
+      active: route.name === 'search',
+    },
     {
       id: 'groups',
       label: text.groups,
       route: { name: 'groups' },
       active: route.name === 'groups' || route.name === 'group',
+    },
+    {
+      id: 'alerts',
+      label: unread ? `${text.alerts} ${unread}` : text.alerts,
+      route: { name: 'alerts' },
+      active: route.name === 'alerts',
     },
     {
       id: 'me',
@@ -508,6 +680,20 @@ export default function App() {
       active: route.name === 'me' || (route.name === 'profile' && route.handle === currentHandle()),
     },
   ]
+
+  const people = [...USERS, ...listAccountUsers()]
+  const searchText = query.trim().toLowerCase()
+  const matchedPeople = searchText
+    ? people.filter(
+        (user) =>
+          user.handle.includes(searchText) ||
+          user.name.toLowerCase().includes(searchText) ||
+          user.nameEn.toLowerCase().includes(searchText),
+      )
+    : []
+  const matchedPosts = searchText
+    ? posts.filter((post) => displayPostBody(post, lang).toLowerCase().includes(searchText))
+    : []
 
   if (!session) {
     return (
@@ -538,7 +724,13 @@ export default function App() {
                 key={item.id}
                 type="button"
                 className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
-                onClick={() => navigate(item.route)}
+                onClick={() => {
+                  if (item.route.name === 'alerts') {
+                    markNoticesRead()
+                    setNotices(loadNotices())
+                  }
+                  navigate(item.route)
+                }}
               >
                 <NavIcon id={item.id} />
                 <span>{item.label}</span>
@@ -565,6 +757,22 @@ export default function App() {
             <div className="layout-home">
               <div className="feed">
                 <Composer groupId={null} lang={lang} onPosted={refresh} />
+                <div className="feed-tabs">
+                  <button
+                    type="button"
+                    className={feedMode === 'all' ? 'chip chip-on' : 'chip'}
+                    onClick={() => setFeedMode('all')}
+                  >
+                    {text.forYou}
+                  </button>
+                  <button
+                    type="button"
+                    className={feedMode === 'following' ? 'chip chip-on' : 'chip'}
+                    onClick={() => setFeedMode('following')}
+                  >
+                    {text.followingFeed}
+                  </button>
+                </div>
                 {homePosts.length === 0 ? (
                   <EmptyState title={text.emptyWallTitle} />
                 ) : (
@@ -574,7 +782,9 @@ export default function App() {
                       post={post}
                       now={now}
                       lang={lang}
+                      comments={comments}
                       onOpenProfile={openProfile}
+                      onChanged={refresh}
                     />
                   ))
                 )}
@@ -625,6 +835,85 @@ export default function App() {
                   </ul>
                 </section>
               </aside>
+            </div>
+          ) : null}
+
+          {route.name === 'search' ? (
+            <div className="stack">
+              <label className="glass search-box">
+                <span className="sr-only">{text.search}</span>
+                <input
+                  value={query}
+                  placeholder={text.searchPlaceholder}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+              {searchText && matchedPeople.length === 0 && matchedPosts.length === 0 ? (
+                <EmptyState title={text.noResults} />
+              ) : null}
+              {matchedPeople.map((user) => (
+                <button
+                  key={user.handle}
+                  type="button"
+                  className="glass group-card identity"
+                  onClick={() => openProfile(user.handle)}
+                >
+                  <Avatar user={user} lang={lang} />
+                  <span>
+                    <strong>{displayName(user, lang)}</strong>
+                    <small>@{user.handle}</small>
+                  </span>
+                </button>
+              ))}
+              {matchedPosts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  now={now}
+                  lang={lang}
+                  comments={comments}
+                  onOpenProfile={openProfile}
+                  onChanged={refresh}
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {route.name === 'alerts' ? (
+            <div className="stack">
+              {notices.length === 0 ? (
+                <EmptyState title={text.noAlerts} />
+              ) : (
+                notices.map((notice) => {
+                  const from = userByHandle(notice.fromHandle)
+                  const label =
+                    notice.kind === 'like'
+                      ? text.likedNotice
+                      : notice.kind === 'comment'
+                        ? text.commentNotice
+                        : notice.kind === 'follow'
+                          ? text.followNotice
+                          : text.mentionNotice
+                  return (
+                    <button
+                      key={notice.id}
+                      type="button"
+                      className="glass group-card identity"
+                      onClick={() => {
+                        markNoticesRead()
+                        refresh()
+                        openProfile(notice.fromHandle)
+                      }}
+                    >
+                      <Avatar user={from} lang={lang} />
+                      <span>
+                        <strong>{from ? displayName(from, lang) : notice.fromHandle}</strong>
+                        <small>{label}</small>
+                      </span>
+                    </button>
+                  )
+                })
+              )}
             </div>
           ) : null}
 
@@ -691,8 +980,43 @@ export default function App() {
                     <h1>{displayName(profileUser, lang)}</h1>
                     <p>@{profileUser.handle}</p>
                     <p>{displayBio(profileUser, lang)}</p>
+                    <small>
+                      {text.followers(
+                        follows.filter((edge) => edge.following === profileUser.handle).length,
+                      )}
+                      {' · '}
+                      {text.followingCount(
+                        follows.filter((edge) => edge.follower === profileUser.handle).length,
+                      )}
+                    </small>
                   </div>
                 </section>
+                {profileHandle !== currentHandle() ? (
+                  <button
+                    type="button"
+                    className={
+                      follows.some(
+                        (edge) =>
+                          edge.follower === currentHandle() && edge.following === profileUser.handle,
+                      )
+                        ? 'chip chip-on'
+                        : 'primary'
+                    }
+                    onClick={() => {
+                      toggleFollow(profileUser.handle)
+                      refresh()
+                    }}
+                  >
+                    {follows.some(
+                      (edge) =>
+                        edge.follower === currentHandle() && edge.following === profileUser.handle,
+                    )
+                      ? text.following
+                      : text.follow}
+                  </button>
+                ) : (
+                  <ProfileEditor lang={lang} onSaved={refresh} />
+                )}
                 {profileHandle === currentHandle() ? (
                   <>
                     <Composer groupId={null} lang={lang} onPosted={refresh} />
@@ -717,7 +1041,9 @@ export default function App() {
                       post={post}
                       now={now}
                       lang={lang}
+                      comments={comments}
                       onOpenProfile={openProfile}
+                      onChanged={refresh}
                     />
                   ))
                 )}
@@ -741,7 +1067,9 @@ export default function App() {
                     post={post}
                     now={now}
                     lang={lang}
+                    comments={comments}
                     onOpenProfile={openProfile}
+                    onChanged={refresh}
                   />
                 ))
               )}
@@ -757,7 +1085,13 @@ export default function App() {
             type="button"
             className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
             aria-label={item.label}
-            onClick={() => navigate(item.route)}
+            onClick={() => {
+              if (item.route.name === 'alerts') {
+                markNoticesRead()
+                setNotices(loadNotices())
+              }
+              navigate(item.route)
+            }}
           >
             <NavIcon id={item.id} />
             <span>{item.label}</span>

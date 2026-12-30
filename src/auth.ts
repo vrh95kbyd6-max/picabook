@@ -116,3 +116,17 @@ export async function loginAccount(handle: string, password: string): Promise<Us
 export function logoutAccount() {
   localStorage.removeItem(SESSION_KEY)
 }
+
+export function updateProfile(input: { name: string; bio: string }): User | null {
+  const handle = getSessionHandle()
+  if (!handle) return null
+  const name = input.name.trim()
+  if (!name || name.length > 24) return null
+  const accounts = readAccounts().map((account) =>
+    account.handle === handle
+      ? { ...account, name, bio: input.bio.trim().slice(0, 80) }
+      : account,
+  )
+  writeAccounts(accounts)
+  return accountUser(handle) ?? null
+}

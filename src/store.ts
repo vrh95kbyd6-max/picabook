@@ -1,13 +1,22 @@
 import { currentHandle } from './auth'
 import { SEED_MESSAGES, SEED_POSTS, ttlMs } from './data'
-import type { ChatMessage, Post, TtlId } from './types'
+import type { ChatMessage, Comment, Notice, NoticeKind, Post, TtlId } from './types'
 
-const STORAGE_KEY = 'picabook.v2'
+const STORAGE_KEY = 'picabook.v3'
+const LEGACY_KEY = 'picabook.v2'
+
+type FollowEdge = {
+  follower: string
+  following: string
+}
 
 type StoredState = {
   posts: Post[]
   joinedGroupIds: string[]
   messages: ChatMessage[]
+  comments: Comment[]
+  follows: FollowEdge[]
+  notices: Notice[]
 }
 
 function defaultState(): StoredState {
@@ -15,12 +24,15 @@ function defaultState(): StoredState {
     posts: SEED_POSTS,
     joinedGroupIds: ['midnight', 'pages'],
     messages: SEED_MESSAGES,
+    comments: [],
+    follows: [],
+    notices: [],
   }
 }
 
 function readState(): StoredState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY)
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw) as Partial<StoredState>
     if (!Array.isArray(parsed.posts) || !Array.isArray(parsed.joinedGroupIds)) {
@@ -30,6 +42,9 @@ function readState(): StoredState {
       posts: parsed.posts,
       joinedGroupIds: parsed.joinedGroupIds,
       messages: Array.isArray(parsed.messages) ? parsed.messages : SEED_MESSAGES,
+      comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+      follows: Array.isArray(parsed.follows) ? parsed.follows : [],
+      notices: Array.isArray(parsed.notices) ? parsed.notices : [],
     }
   } catch {
     return defaultState()
@@ -38,6 +53,22 @@ function readState(): StoredState {
 
 function writeState(state: StoredState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+}
+
+function addNotice(
+  state: StoredState,
+  input: { toHandle: string; fromHandle: string; kind: NoticeKind; postId?: string },
+) {
+  if (!input.toHandle || input.toHandle === input.fromHandle) return
+  state.notices.unshift({
+    id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    toHandle: input.toHandle,
+    fromHandle: input.fromHandle,
+    kind: input.kind,
+    postId: input.postId,
+    createdAt: Date.now(),
+    read: false,
+  })
 }
 
 export function loadLivePosts(now = Date.now()): Post[] {
@@ -57,24 +88,132 @@ export function loadMessages(): ChatMessage[] {
   return readState().messages.sort((a, b) => a.createdAt - b.createdAt)
 }
 
+export function loadComments(): Comment[] {
+  return readState().comments.sort((a, b) => a.createdAt - b.createdAt)
+}
+
+export function loadFollows(): FollowEdge[] {
+  return readState().follows
+}
+
+export function loadNotices(): Notice[] {
+  const handle = currentHandle()
+  return readState()
+    .notices.filter((notice) => notice.toHandle === handle)
+    .sort((a, b) => b.createdAt - a.createdAt)
+}
+
 export function createPost(input: {
   body: string
   ttl: TtlId
   groupId: string | null
 }): Post {
   const now = Date.now()
+  const authorHandle = currentHandle()
   const post: Post = {
     id: `p-${now}-${Math.random().toString(36).slice(2, 8)}`,
-    authorHandle: currentHandle(),
+    authorHandle,
     body: input.body.trim(),
     createdAt: now,
     expiresAt: now + ttlMs(input.ttl),
     ttl: input.ttl,
     groupId: input.groupId,
+    likedBy: [],
   }
   const state = readState()
+  const mentions = [...post.body.matchAll(/@([\w]+)/g)].map((match) => match[1])
+  for (const handle of mentions) {
+    addNotice(state, { toHandle: handle, fromHandle: authorHandle, kind: 'mention', postId: post.id })
+  }
   writeState({ ...state, posts: [post, ...state.posts] })
   return post
+}
+
+export function deletePost(postId: string) {
+  const state = readState()
+  const post = state.posts.find((item) => item.id === postId)
+  if (!post || post.authorHandle !== currentHandle()) return
+  writeState({
+    ...state,
+    posts: state.posts.filter((item) => item.id !== postId),
+    comments: state.comments.filter((comment) => comment.postId !== postId),
+  })
+}
+
+export function toggleLike(postId: string): Post[] {
+  const handle = currentHandle()
+  const state = readState()
+  const posts = state.posts.map((post) => {
+    if (post.id !== postId) return post
+    const likedBy = post.likedBy ?? []
+    const liked = likedBy.includes(handle)
+    if (!liked) {
+      addNotice(state, {
+        toHandle: post.authorHandle,
+        fromHandle: handle,
+        kind: 'like',
+        postId,
+      })
+    }
+    return {
+      ...post,
+      likedBy: liked ? likedBy.filter((item) => item !== handle) : [...likedBy, handle],
+    }
+  })
+  writeState({ ...state, posts })
+  return posts.filter((post) => post.expiresAt > Date.now()).sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export function addComment(postId: string, body: string): Comment[] {
+  const text = body.trim()
+  if (!text) return loadComments()
+  const state = readState()
+  const post = state.posts.find((item) => item.id === postId)
+  const comment: Comment = {
+    id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    postId,
+    authorHandle: currentHandle(),
+    body: text.slice(0, 120),
+    createdAt: Date.now(),
+  }
+  if (post) {
+    addNotice(state, {
+      toHandle: post.authorHandle,
+      fromHandle: comment.authorHandle,
+      kind: 'comment',
+      postId,
+    })
+  }
+  writeState({ ...state, comments: [...state.comments, comment] })
+  return loadComments()
+}
+
+export function toggleFollow(handle: string): FollowEdge[] {
+  const follower = currentHandle()
+  if (!follower || follower === handle) return loadFollows()
+  const state = readState()
+  const exists = state.follows.some(
+    (edge) => edge.follower === follower && edge.following === handle,
+  )
+  const follows = exists
+    ? state.follows.filter((edge) => !(edge.follower === follower && edge.following === handle))
+    : [...state.follows, { follower, following: handle }]
+  if (!exists) {
+    addNotice(state, { toHandle: handle, fromHandle: follower, kind: 'follow' })
+  }
+  writeState({ ...state, follows })
+  return follows
+}
+
+export function markNoticesRead() {
+  const handle = currentHandle()
+  const state = readState()
+  writeState({
+    ...state,
+    notices: state.notices.map((notice) =>
+      notice.toHandle === handle ? { ...notice, read: true } : notice,
+    ),
+  })
 }
 
 export function sendChatMessage(groupId: string, body: string): ChatMessage {

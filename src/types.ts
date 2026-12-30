@@ -27,6 +27,7 @@ export type Post = {
   expiresAt: number
   ttl: TtlId
   groupId: string | null
+  likedBy?: string[]
 }
 
 export type ChatMessage = {
@@ -38,8 +39,30 @@ export type ChatMessage = {
   createdAt: number
 }
 
+export type Comment = {
+  id: string
+  postId: string
+  authorHandle: string
+  body: string
+  createdAt: number
+}
+
+export type NoticeKind = 'like' | 'comment' | 'follow' | 'mention'
+
+export type Notice = {
+  id: string
+  toHandle: string
+  fromHandle: string
+  kind: NoticeKind
+  postId?: string
+  createdAt: number
+  read: boolean
+}
+
 export type Route =
   | { name: 'home' }
+  | { name: 'search' }
+  | { name: 'alerts' }
   | { name: 'groups' }
   | { name: 'group'; id: string }
   | { name: 'me' }
