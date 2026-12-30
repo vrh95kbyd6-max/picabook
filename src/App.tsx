@@ -1,10 +1,11 @@
+'use client'
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   GROUPS,
   MAX_CHAT_LENGTH,
   MAX_POST_LENGTH,
   TTL_OPTIONS,
-  USERS,
   displayBio,
   displayChatBody,
   displayGroupBlurb,
@@ -12,15 +13,16 @@ import {
   displayName,
   displayPostBody,
   groupById,
+  listKnownUsers,
   userByHandle,
 } from './data'
 import {
   currentHandle,
   getSessionHandle,
-  listAccountUsers,
   loginAccount,
   logoutAccount,
   registerAccount,
+  restoreSession,
   updateProfile,
 } from './auth'
 import { copy, loadLang, remainingLabel, saveLang, type Lang } from './i18n'
@@ -32,12 +34,7 @@ import {
   addComment,
   createPost,
   deletePost,
-  loadComments,
-  loadFollows,
-  loadJoinedGroupIds,
-  loadLivePosts,
-  loadMessages,
-  loadNotices,
+  loadSnapshot,
   markNoticesRead,
   sendChatMessage,
   toggleFollow,
@@ -207,9 +204,10 @@ function Composer({
 
   function submit() {
     if (!canPost) return
-    createPost({ body: draft, ttl, groupId })
-    setDraft('')
-    onPosted()
+    void createPost({ body: draft, ttl, groupId }).then(() => {
+      setDraft('')
+      onPosted()
+    })
   }
 
   return (
@@ -333,8 +331,7 @@ function PostCard({
           type="button"
           className={liked ? 'chip chip-on' : 'chip'}
           onClick={() => {
-            toggleLike(post.id)
-            onChanged()
+            void toggleLike(post.id).then(onChanged)
           }}
         >
           {liked ? text.liked : text.like} · {likedBy.length}
@@ -347,8 +344,7 @@ function PostCard({
             type="button"
             className="chip"
             onClick={() => {
-              deletePost(post.id)
-              onChanged()
+              void deletePost(post.id).then(onChanged)
             }}
           >
             {text.deletePost}
@@ -372,9 +368,10 @@ function PostCard({
             className="comment-form"
             onSubmit={(event) => {
               event.preventDefault()
-              addComment(post.id, commentDraft)
-              setCommentDraft('')
-              onChanged()
+              void addComment(post.id, commentDraft).then(() => {
+                setCommentDraft('')
+                onChanged()
+              })
             }}
           >
             <input
@@ -413,10 +410,11 @@ function ProfileEditor({ lang, onSaved }: { lang: Lang; onSaved: () => void }) {
       className="glass profile-editor"
       onSubmit={(event) => {
         event.preventDefault()
-        if (updateProfile({ name, bio })) {
+        void updateProfile({ name, bio }).then((user) => {
+          if (!user) return
           setOpen(false)
           onSaved()
-        }
+        })
       }}
     >
       <label>
@@ -499,7 +497,7 @@ function AuthScreen({
     <div className="page auth-page">
       <div className="aurora" aria-hidden="true" />
       <section className="glass auth-card">
-        <img className="brand-mark" src="./icon.png" alt="" />
+        <img className="brand-mark" src="/icon.png" alt="" />
         <h1>Picabook</h1>
         <LangSwitch lang={lang} onChange={onLang} />
         <ThemeSwitch theme={theme} lang={lang} onChange={onTheme} />
@@ -552,36 +550,46 @@ function AuthScreen({
 }
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash))
-  const [posts, setPosts] = useState<Post[]>(() => loadLivePosts())
-  const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages())
-  const [joined, setJoined] = useState<string[]>(() => loadJoinedGroupIds())
-  const [comments, setComments] = useState<Comment[]>(() => loadComments())
-  const [follows, setFollows] = useState(() => loadFollows())
-  const [notices, setNotices] = useState<Notice[]>(() => loadNotices())
+  const [route, setRoute] = useState<Route>({ name: 'home' })
+  const [posts, setPosts] = useState<Post[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [joined, setJoined] = useState<string[]>([])
+  const [comments, setComments] = useState<Comment[]>([])
+  const [follows, setFollows] = useState<{ follower: string; following: string }[]>([])
+  const [notices, setNotices] = useState<Notice[]>([])
+  const [members, setMembers] = useState<{ group_id: string; handle: string }[]>([])
   const [feedMode, setFeedMode] = useState<'all' | 'following'>('all')
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(() => Date.now())
-  const [lang, setLang] = useState<Lang>(() => loadLang())
-  const [theme, setTheme] = useState<Theme>(() => loadTheme())
-  const [session, setSession] = useState<string | null>(() => getSessionHandle())
+  const [lang, setLang] = useState<Lang>('zh')
+  const [theme, setTheme] = useState<Theme>('light')
+  const [session, setSession] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
   const text = copy[lang]
 
   useEffect(() => {
+    setLang(loadLang())
+    setTheme(loadTheme())
+    setRoute(parseHash(window.location.hash))
     const onHash = () => setRoute(parseHash(window.location.hash))
     window.addEventListener('hashchange', onHash)
     if (!window.location.hash) window.location.hash = '#/'
+    void restoreSession()
+      .then(async (handle) => {
+        setSession(handle)
+        if (handle) await refresh()
+      })
+      .finally(() => setReady(true))
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   useEffect(() => {
+    if (!session) return
     const timer = window.setInterval(() => {
-      const stamp = Date.now()
-      setNow(stamp)
-      setPosts(loadLivePosts(stamp))
-    }, 15000)
+      void refresh()
+    }, 2000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [session])
 
   useEffect(() => {
     document.documentElement.lang = text.htmlLang
@@ -589,15 +597,17 @@ export default function App() {
     saveLang(lang)
   }, [lang, text.htmlLang])
 
-  function refresh() {
+  async function refresh() {
     const stamp = Date.now()
     setNow(stamp)
-    setPosts(loadLivePosts(stamp))
-    setMessages(loadMessages())
-    setJoined(loadJoinedGroupIds())
-    setComments(loadComments())
-    setFollows(loadFollows())
-    setNotices(loadNotices())
+    const snapshot = await loadSnapshot()
+    setPosts(snapshot.posts)
+    setMessages(snapshot.messages)
+    setJoined(snapshot.joinedGroupIds)
+    setComments(snapshot.comments)
+    setFollows(snapshot.follows)
+    setNotices(snapshot.notices)
+    setMembers(snapshot.members)
   }
 
   function changeLang(next: Lang) {
@@ -624,7 +634,13 @@ export default function App() {
             post.authorHandle === currentHandle() || followingHandles.includes(post.authorHandle),
         )
       : posts
-  const group = route.name === 'group' ? groupById(route.id) : undefined
+  const groupBase = route.name === 'group' ? groupById(route.id) : undefined
+  const group = groupBase
+    ? {
+        ...groupBase,
+        memberHandles: members.filter((member) => member.group_id === groupBase.id).map((member) => member.handle),
+      }
+    : undefined
   const profileHandle =
     route.name === 'me'
       ? currentHandle()
@@ -681,7 +697,7 @@ export default function App() {
     },
   ]
 
-  const people = [...USERS, ...listAccountUsers()]
+  const people = listKnownUsers()
   const searchText = query.trim().toLowerCase()
   const matchedPeople = searchText
     ? people.filter(
@@ -695,6 +711,8 @@ export default function App() {
     ? posts.filter((post) => displayPostBody(post, lang).toLowerCase().includes(searchText))
     : []
 
+  if (!ready) return null
+
   if (!session) {
     return (
       <AuthScreen
@@ -702,7 +720,10 @@ export default function App() {
         theme={theme}
         onLang={changeLang}
         onTheme={changeTheme}
-        onAuthed={() => setSession(getSessionHandle())}
+        onAuthed={() => {
+          setSession(getSessionHandle())
+          void refresh()
+        }}
       />
     )
   }
@@ -713,7 +734,7 @@ export default function App() {
       <div className="app-shell">
         <aside className="sidebar glass">
           <a className="brand" href="#/" onClick={() => navigate({ name: 'home' })}>
-            <img className="brand-mark" src="./icon.png" alt="" />
+            <img className="brand-mark" src="/icon.png" alt="" />
             <span>
               <strong>Picabook</strong>
             </span>
@@ -726,8 +747,7 @@ export default function App() {
                 className={item.active ? 'nav-btn nav-on' : 'nav-btn'}
                 onClick={() => {
                   if (item.route.name === 'alerts') {
-                    markNoticesRead()
-                    setNotices(loadNotices())
+                    void markNoticesRead().then(() => refresh())
                   }
                   navigate(item.route)
                 }}
@@ -744,7 +764,7 @@ export default function App() {
         <main className="main">
           <header className="topbar glass">
             <a className="brand brand-compact" href="#/">
-              <img className="brand-mark" src="./icon.png" alt="" />
+              <img className="brand-mark" src="/icon.png" alt="" />
               <strong>Picabook</strong>
             </a>
             <div className="topbar-actions">
@@ -813,7 +833,7 @@ export default function App() {
                 <section className="glass rail-card">
                   <h2>{text.people}</h2>
                   <ul className="people-list">
-                    {[...USERS, ...listAccountUsers()]
+                    {listKnownUsers()
                       .filter((user) => user.handle !== currentHandle())
                       .map((user) => (
                       <li key={user.handle}>
@@ -900,8 +920,7 @@ export default function App() {
                       type="button"
                       className="glass group-card identity"
                       onClick={() => {
-                        markNoticesRead()
-                        refresh()
+                        void markNoticesRead().then(() => refresh())
                         openProfile(notice.fromHandle)
                       }}
                     >
@@ -945,7 +964,9 @@ export default function App() {
                     <button
                       type="button"
                       className={isJoined ? 'chip chip-on' : 'chip'}
-                      onClick={() => setJoined(toggleGroup(item.id))}
+                      onClick={() => {
+                        void toggleGroup(item.id).then(() => refresh())
+                      }}
                     >
                       {isJoined ? text.joined : text.join}
                     </button>
@@ -963,7 +984,9 @@ export default function App() {
                 messages={messages}
                 joined={joined.includes(group.id)}
                 lang={lang}
-                onJoin={() => setJoined(toggleGroup(group.id))}
+                onJoin={() => {
+                  void toggleGroup(group.id).then(() => refresh())
+                }}
                 onSent={refresh}
               />
             ) : (
@@ -1003,8 +1026,7 @@ export default function App() {
                         : 'primary'
                     }
                     onClick={() => {
-                      toggleFollow(profileUser.handle)
-                      refresh()
+                      void toggleFollow(profileUser.handle).then(() => refresh())
                     }}
                   >
                     {follows.some(
@@ -1024,8 +1046,7 @@ export default function App() {
                       type="button"
                       className="ghost logout-btn"
                       onClick={() => {
-                        logoutAccount()
-                        setSession(null)
+                        void logoutAccount().then(() => setSession(null))
                       }}
                     >
                       {text.logout}
@@ -1087,8 +1108,7 @@ export default function App() {
             aria-label={item.label}
             onClick={() => {
               if (item.route.name === 'alerts') {
-                markNoticesRead()
-                setNotices(loadNotices())
+                void markNoticesRead().then(() => refresh())
               }
               navigate(item.route)
             }}
@@ -1143,9 +1163,10 @@ function GroupPage({
 
   function submit() {
     if (!canSend) return
-    sendChatMessage(group.id, draft)
-    setDraft('')
-    onSent()
+    void sendChatMessage(group.id, draft).then(() => {
+      setDraft('')
+      onSent()
+    })
   }
 
   return (

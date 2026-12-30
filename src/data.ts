@@ -13,6 +13,16 @@ export const TTL_OPTIONS: { id: TtlId; ms: number }[] = [
 
 export const USERS: User[] = []
 
+const knownUsers = new Map<string, User>()
+
+export function rememberUsers(users: User[]) {
+  for (const user of users) knownUsers.set(user.handle, user)
+}
+
+export function listKnownUsers(): User[] {
+  return [...knownUsers.values()]
+}
+
 export const GROUPS: Group[] = [
   {
     id: 'midnight',
@@ -49,30 +59,7 @@ export const SAMPLE_MESSAGE_IDS = new Set(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', '
 export const SEED_MESSAGES: ChatMessage[] = []
 
 export function userByHandle(handle: string): User | undefined {
-  const seeded = USERS.find((user) => user.handle === handle)
-  if (seeded) return seeded
-  try {
-    const raw = localStorage.getItem('picabook.accounts')
-    if (!raw) return undefined
-    const accounts = JSON.parse(raw) as Array<{
-      handle: string
-      name: string
-      bio: string
-      accent: string
-    }>
-    const account = accounts.find((item) => item.handle === handle)
-    if (!account) return undefined
-    return {
-      handle: account.handle,
-      name: account.name,
-      nameEn: account.name,
-      bio: account.bio,
-      bioEn: account.bio,
-      accent: account.accent,
-    }
-  } catch {
-    return undefined
-  }
+  return knownUsers.get(handle) ?? USERS.find((user) => user.handle === handle)
 }
 
 export function groupById(id: string): Group | undefined {
