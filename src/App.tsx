@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   GROUPS,
+  MAX_CHAT_LENGTH,
   MAX_POST_LENGTH,
   ME_HANDLE,
   TTL_OPTIONS,
   USERS,
   displayBio,
+  displayChatBody,
   displayGroupBlurb,
   displayGroupName,
   displayName,
@@ -21,9 +23,11 @@ import {
   createPost,
   loadJoinedGroupIds,
   loadLivePosts,
+  loadMessages,
+  sendChatMessage,
   toggleGroup,
 } from './store'
-import type { Group, Post, Route, TtlId, User } from './types'
+import type { ChatMessage, Group, Post, Route, TtlId, User } from './types'
 
 function NavIcon({ id }: { id: string }) {
   if (id === 'home') {
@@ -266,6 +270,7 @@ function openProfile(handle: string) {
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash))
   const [posts, setPosts] = useState<Post[]>(() => loadLivePosts())
+  const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages())
   const [joined, setJoined] = useState<string[]>(() => loadJoinedGroupIds())
   const [now, setNow] = useState(() => Date.now())
   const [lang, setLang] = useState<Lang>(() => loadLang())
@@ -297,6 +302,7 @@ export default function App() {
     const stamp = Date.now()
     setNow(stamp)
     setPosts(loadLivePosts(stamp))
+    setMessages(loadMessages())
     setJoined(loadJoinedGroupIds())
   }
 
@@ -456,29 +462,34 @@ export default function App() {
             <div className="stack">
               {GROUPS.map((item) => {
                 const isJoined = joined.includes(item.id)
+                const last = [...messages]
+                  .reverse()
+                  .find((message) => message.groupId === item.id)
+                const lastAuthor = last ? userByHandle(last.authorHandle) : undefined
                 return (
-                  <article key={item.id} className="glass group-card">
-                    <div>
-                      <h2>{displayGroupName(item, lang)}</h2>
-                      <p>{displayGroupBlurb(item, lang)}</p>
-                      <small>{text.members(item.memberHandles.length)}</small>
-                    </div>
-                    <div className="group-actions">
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => navigate({ name: 'group', id: item.id })}
-                      >
-                        {text.enter}
-                      </button>
-                      <button
-                        type="button"
-                        className={isJoined ? 'chip chip-on' : 'chip'}
-                        onClick={() => setJoined(toggleGroup(item.id))}
-                      >
-                        {isJoined ? text.joined : text.join}
-                      </button>
-                    </div>
+                  <article key={item.id} className="glass group-card chat-row">
+                    <button
+                      type="button"
+                      className="chat-row-main"
+                      onClick={() => navigate({ name: 'group', id: item.id })}
+                    >
+                      <span className="chat-row-mark">{displayGroupName(item, lang).slice(0, 1)}</span>
+                      <span>
+                        <strong>{displayGroupName(item, lang)}</strong>
+                        <small>
+                          {last
+                            ? `${lastAuthor ? displayName(lastAuthor, lang) : last.authorHandle}: ${displayChatBody(last, lang)}`
+                            : displayGroupBlurb(item, lang)}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={isJoined ? 'chip chip-on' : 'chip'}
+                      onClick={() => setJoined(toggleGroup(item.id))}
+                    >
+                      {isJoined ? text.joined : text.join}
+                    </button>
                   </article>
                 )
               })}
@@ -489,10 +500,11 @@ export default function App() {
             group ? (
               <GroupPage
                 group={group}
-                posts={posts}
-                now={now}
+                messages={messages}
+                joined={joined.includes(group.id)}
                 lang={lang}
-                onPosted={refresh}
+                onJoin={() => setJoined(toggleGroup(group.id))}
+                onSent={refresh}
               />
             ) : (
               <EmptyState title={text.missingGroupTitle} />
@@ -573,58 +585,129 @@ export default function App() {
   )
 }
 
+function formatChatTime(createdAt: number, lang: Lang): string {
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-HK', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(createdAt)
+}
+
 function GroupPage({
   group,
-  posts,
-  now,
+  messages,
+  joined,
   lang,
-  onPosted,
+  onJoin,
+  onSent,
 }: {
   group: Group
-  posts: Post[]
-  now: number
+  messages: ChatMessage[]
+  joined: boolean
   lang: Lang
-  onPosted: () => void
+  onJoin: () => void
+  onSent: () => void
 }) {
   const text = copy[lang]
-  const groupPosts = posts.filter((post) => post.groupId === group.id)
+  const thread = messages.filter((message) => message.groupId === group.id)
+  const [draft, setDraft] = useState('')
+  const endRef = useRef<HTMLDivElement>(null)
+  const canSend = joined && draft.trim().length > 0 && draft.length <= MAX_CHAT_LENGTH
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' })
+  }, [thread.length, group.id])
+
+  function submit() {
+    if (!canSend) return
+    sendChatMessage(group.id, draft)
+    setDraft('')
+    onSent()
+  }
 
   return (
-    <div className="stack">
-      <section className="glass hero-card">
-        <h1>{displayGroupName(group, lang)}</h1>
-        <p>{displayGroupBlurb(group, lang)}</p>
-        <div className="member-row">
-          {group.memberHandles.map((handle) => {
-            const user = userByHandle(handle)
-            return (
-              <button
-                key={handle}
-                type="button"
-                className="identity"
-                onClick={() => openProfile(handle)}
-              >
-                <Avatar user={user} lang={lang} size={32} />
-                <span>{user ? displayName(user, lang) : handle}</span>
-              </button>
-            )
-          })}
+    <div className="chat-shell glass">
+      <header className="chat-header">
+        <button type="button" className="ghost" onClick={() => navigate({ name: 'groups' })}>
+          {text.back}
+        </button>
+        <div>
+          <h1>{displayGroupName(group, lang)}</h1>
+          <small>
+            {text.members(
+              group.memberHandles.includes(ME_HANDLE) || !joined
+                ? group.memberHandles.length
+                : group.memberHandles.length + 1,
+            )}
+          </small>
         </div>
-      </section>
-      <Composer groupId={group.id} lang={lang} onPosted={onPosted} />
-      {groupPosts.length === 0 ? (
-        <EmptyState title={text.emptyGroupTitle} />
-      ) : (
-        groupPosts.map((post) => (
-          <PostCard
-            key={post.id}
-            post={post}
-            now={now}
-            lang={lang}
-            showGroupPill={false}
-            onOpenProfile={openProfile}
+      </header>
+      <div className="chat-thread">
+        {thread.length === 0 ? (
+          <EmptyState title={text.emptyGroupTitle} />
+        ) : (
+          thread.map((message) => {
+            const mine = message.authorHandle === ME_HANDLE
+            const author = userByHandle(message.authorHandle)
+            return (
+              <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>
+                {mine ? null : (
+                  <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
+                    <Avatar user={author} lang={lang} size={28} />
+                  </button>
+                )}
+                <div className={mine ? 'bubble bubble-mine' : 'bubble'}>
+                  {mine ? null : (
+                    <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                  )}
+                  <RichText
+                    text={displayChatBody(message, lang)}
+                    onTag={(tag) => navigate({ name: 'tag', tag })}
+                    onMention={(handle) => openProfile(handle)}
+                  />
+                  <time>{formatChatTime(message.createdAt, lang)}</time>
+                </div>
+              </div>
+            )
+          })
+        )}
+        <div ref={endRef} />
+      </div>
+      {joined ? (
+        <form
+          className="chat-composer"
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit()
+          }}
+        >
+          <label className="sr-only" htmlFor="chat-input">
+            {text.chatPlaceholder}
+          </label>
+          <textarea
+            id="chat-input"
+            rows={1}
+            value={draft}
+            maxLength={MAX_CHAT_LENGTH}
+            placeholder={text.chatPlaceholder}
+            onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHAT_LENGTH))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault()
+                submit()
+              }
+            }}
           />
-        ))
+          <button type="submit" className="primary chat-send" disabled={!canSend}>
+            {text.send}
+          </button>
+        </form>
+      ) : (
+        <div className="chat-join">
+          <p>{text.joinToChat}</p>
+          <button type="button" className="primary chat-join-btn" onClick={onJoin}>
+            {text.join}
+          </button>
+        </div>
       )}
     </div>
   )

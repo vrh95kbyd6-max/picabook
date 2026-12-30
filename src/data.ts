@@ -1,5 +1,7 @@
 import type { Lang } from './i18n'
-import type { Group, Post, TtlId, User } from './types'
+import type { ChatMessage, Group, Post, TtlId, User } from './types'
+
+export const MAX_CHAT_LENGTH = 500
 
 export const MAX_POST_LENGTH = 60
 
@@ -155,6 +157,36 @@ export const SEED_POSTS: Post[] = [
   ),
 ]
 
+function seedMessage(
+  id: string,
+  groupId: string,
+  authorHandle: string,
+  body: string,
+  bodyEn: string,
+  ageMs: number,
+): ChatMessage {
+  return {
+    id,
+    groupId,
+    authorHandle,
+    body,
+    bodyEn,
+    createdAt: now - ageMs,
+  }
+}
+
+export const SEED_MESSAGES: ChatMessage[] = [
+  seedMessage('m1', 'midnight', 'mina', '收工未？我喺樓下。', 'Off work yet? I am downstairs.', 52 * 60 * 1000),
+  seedMessage('m2', 'midnight', 'aya', '等我十分鐘，想食雲吞麵。', 'Give me ten minutes. I want wonton noodles.', 46 * 60 * 1000),
+  seedMessage('m3', 'midnight', 'you', '好，我哋喺轉角等你。', 'Sure, we will wait at the corner.', 41 * 60 * 1000),
+  seedMessage('m4', 'midnight', 'mina', '到咗記得講聲。', 'Text when you arrive.', 38 * 60 * 1000),
+  seedMessage('m5', 'pages', 'kenji', '今晚讀邊一章？', 'Which chapter are we reading tonight?', 3 * 60 * 60 * 1000),
+  seedMessage('m6', 'pages', 'aya', '第三章，我劃咗兩句。', 'Chapter three. I marked two lines.', 2.6 * 60 * 60 * 1000),
+  seedMessage('m7', 'pages', 'you', '我遲啲到，先睇筆記。', 'I will join later. Reading the notes first.', 2.2 * 60 * 60 * 1000),
+  seedMessage('m8', 'streets', 'mina', '雨停之前中環天橋好靚。', 'The Central footbridge looks good before the rain stops.', 90 * 60 * 1000),
+  seedMessage('m9', 'streets', 'kenji', '我帶咗菲林機，等陣見。', 'I brought the film camera. See you soon.', 70 * 60 * 1000),
+]
+
 export function userByHandle(handle: string): User | undefined {
   return USERS.find((user) => user.handle === handle)
 }
@@ -187,4 +219,10 @@ export function displayPostBody(post: Post, lang: Lang): string {
   if (lang !== 'en') return post.body
   if (post.bodyEn) return post.bodyEn
   return SEED_POSTS.find((seed) => seed.id === post.id)?.bodyEn ?? post.body
+}
+
+export function displayChatBody(message: ChatMessage, lang: Lang): string {
+  if (lang !== 'en') return message.body
+  if (message.bodyEn) return message.bodyEn
+  return SEED_MESSAGES.find((seed) => seed.id === message.id)?.bodyEn ?? message.body
 }

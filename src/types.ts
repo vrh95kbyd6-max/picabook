@@ -29,6 +29,15 @@ export type Post = {
   groupId: string | null
 }
 
+export type ChatMessage = {
+  id: string
+  groupId: string
+  authorHandle: string
+  body: string
+  bodyEn?: string
+  createdAt: number
+}
+
 export type Route =
   | { name: 'home' }
   | { name: 'groups' }
