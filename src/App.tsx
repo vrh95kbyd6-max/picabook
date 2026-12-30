@@ -114,10 +114,6 @@ function Composer({
     <section className="glass composer" aria-label={text.composerAria}>
       <div className="composer-head">
         <Avatar user={userByHandle(ME_HANDLE)} lang={lang} />
-        <div>
-          <strong>{text.composerTitle}</strong>
-          <p>{text.composerHint}</p>
-        </div>
       </div>
       <label className="sr-only" htmlFor="composer-input">
         {text.composerLabel}
@@ -224,11 +220,10 @@ function PostCard({
   )
 }
 
-function EmptyState({ title, body }: { title: string; body: string }) {
+function EmptyState({ title }: { title: string }) {
   return (
     <div className="glass empty">
       <strong>{title}</strong>
-      <p>{body}</p>
     </div>
   )
 }
@@ -323,15 +318,6 @@ export default function App() {
     },
   ]
 
-  function topbarTitle() {
-    if (route.name === 'home') return text.tonightWall
-    if (route.name === 'groups') return text.groups
-    if (route.name === 'group') return group ? displayGroupName(group, lang) : text.groups
-    if (route.name === 'me' || route.name === 'profile') return text.profile
-    if (route.name === 'tag') return `#${displayTag(route.tag, lang)}`
-    return 'Picabook'
-  }
-
   return (
     <div className="page">
       <div className="aurora" aria-hidden="true" />
@@ -341,7 +327,6 @@ export default function App() {
             <span className="brand-mark">P</span>
             <span>
               <strong>Picabook</strong>
-              <small>{text.tagline}</small>
             </span>
           </a>
           <nav className="side-nav">
@@ -357,9 +342,6 @@ export default function App() {
             ))}
           </nav>
           <LangSwitch lang={lang} onChange={changeLang} />
-          <div className="side-note">
-            <p>{text.sampleNote}</p>
-          </div>
         </aside>
 
         <main className="main">
@@ -369,7 +351,6 @@ export default function App() {
               <strong>Picabook</strong>
             </a>
             <div className="topbar-actions">
-              <span className="topbar-copy">{topbarTitle()}</span>
               <LangSwitch lang={lang} onChange={changeLang} />
             </div>
           </header>
@@ -379,7 +360,7 @@ export default function App() {
               <div className="feed">
                 <Composer groupId={null} lang={lang} onPosted={refresh} />
                 {homePosts.length === 0 ? (
-                  <EmptyState title={text.emptyWallTitle} body={text.emptyWallBody} />
+                  <EmptyState title={text.emptyWallTitle} />
                 ) : (
                   homePosts.map((post) => (
                     <PostCard
@@ -482,7 +463,7 @@ export default function App() {
                 onPosted={refresh}
               />
             ) : (
-              <EmptyState title={text.missingGroupTitle} body={text.missingGroupBody} />
+              <EmptyState title={text.missingGroupTitle} />
             )
           ) : null}
 
@@ -492,17 +473,16 @@ export default function App() {
                 <section className="glass hero-card profile-hero">
                   <Avatar user={profileUser} lang={lang} size={72} />
                   <div>
-                    <p className="eyebrow">@{profileUser.handle}</p>
                     <h1>{displayName(profileUser, lang)}</h1>
+                    <p>@{profileUser.handle}</p>
                     <p>{displayBio(profileUser, lang)}</p>
-                    <small>{text.postsLeft(profilePosts.length)}</small>
                   </div>
                 </section>
                 {profileHandle === ME_HANDLE ? (
                   <Composer groupId={null} lang={lang} onPosted={refresh} />
                 ) : null}
                 {profilePosts.length === 0 ? (
-                  <EmptyState title={text.emptyProfileTitle} body={text.emptyProfileBody} />
+                  <EmptyState title={text.emptyProfileTitle} />
                 ) : (
                   profilePosts.map((post) => (
                     <PostCard
@@ -516,19 +496,17 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <EmptyState title={text.missingUserTitle} body={text.missingUserBody} />
+              <EmptyState title={text.missingUserTitle} />
             )
           ) : null}
 
           {route.name === 'tag' ? (
             <div className="stack">
               <section className="glass hero-card">
-                <p className="eyebrow">{text.tagEyebrow}</p>
                 <h1>#{displayTag(route.tag, lang)}</h1>
-                <p>{text.tagCount(tagPosts.length)}</p>
               </section>
               {tagPosts.length === 0 ? (
-                <EmptyState title={text.emptyTagTitle} body={text.emptyTagBody} />
+                <EmptyState title={text.emptyTagTitle} />
               ) : (
                 tagPosts.map((post) => (
                   <PostCard
@@ -580,7 +558,6 @@ function GroupPage({
   return (
     <div className="stack">
       <section className="glass hero-card">
-        <p className="eyebrow">{text.groupEyebrow}</p>
         <h1>{displayGroupName(group, lang)}</h1>
         <p>{displayGroupBlurb(group, lang)}</p>
         <div className="member-row">
@@ -602,7 +579,7 @@ function GroupPage({
       </section>
       <Composer groupId={group.id} lang={lang} onPosted={onPosted} />
       {groupPosts.length === 0 ? (
-        <EmptyState title={text.emptyGroupTitle} body={text.emptyGroupBody} />
+        <EmptyState title={text.emptyGroupTitle} />
       ) : (
         groupPosts.map((post) => (
           <PostCard
