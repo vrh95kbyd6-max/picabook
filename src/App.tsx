@@ -355,7 +355,7 @@ export default function App() {
       <div className="app-shell">
         <aside className="sidebar glass">
           <a className="brand" href="#/" onClick={() => navigate({ name: 'home' })}>
-            <span className="brand-mark">P</span>
+            <img className="brand-mark" src="/icon.png" alt="" />
             <span>
               <strong>Picabook</strong>
             </span>
@@ -379,7 +379,7 @@ export default function App() {
         <main className="main">
           <header className="topbar glass">
             <a className="brand brand-compact" href="#/">
-              <span className="brand-mark">P</span>
+              <img className="brand-mark" src="/icon.png" alt="" />
               <strong>Picabook</strong>
             </a>
             <div className="topbar-actions">
