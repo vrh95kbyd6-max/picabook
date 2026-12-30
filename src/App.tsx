@@ -3,7 +3,6 @@ import {
   GROUPS,
   MAX_CHAT_LENGTH,
   MAX_POST_LENGTH,
-  ME_HANDLE,
   TTL_OPTIONS,
   USERS,
   displayBio,
@@ -15,6 +14,14 @@ import {
   groupById,
   userByHandle,
 } from './data'
+import {
+  currentHandle,
+  getSessionHandle,
+  listAccountUsers,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+} from './auth'
 import { copy, loadLang, remainingLabel, saveLang, type Lang } from './i18n'
 import { RichText } from './richText'
 import { displayTag, extractTags, tagsMatch } from './tags'
@@ -148,7 +155,7 @@ function Composer({
   return (
     <section className="glass composer" aria-label={text.composerAria}>
       <div className="composer-head">
-        <Avatar user={userByHandle(ME_HANDLE)} lang={lang} />
+        <Avatar user={userByHandle(currentHandle())} lang={lang} />
       </div>
       <label className="sr-only" htmlFor="composer-input">
         {text.composerLabel}
@@ -236,7 +243,7 @@ function PostCard({
         onTag={(tag) => navigate({ name: 'tag', tag: displayTag(tag, lang) })}
         onMention={(handle) =>
           navigate(
-            handle === ME_HANDLE
+            handle === currentHandle()
               ? { name: 'me' }
               : { name: 'profile', handle },
           )
@@ -264,7 +271,107 @@ function EmptyState({ title }: { title: string }) {
 }
 
 function openProfile(handle: string) {
-  navigate(handle === ME_HANDLE ? { name: 'me' } : { name: 'profile', handle })
+  navigate(handle === currentHandle() ? { name: 'me' } : { name: 'profile', handle })
+}
+
+function AuthScreen({
+  lang,
+  onLang,
+  onAuthed,
+}: {
+  lang: Lang
+  onLang: (lang: Lang) => void
+  onAuthed: () => void
+}) {
+  const text = copy[lang]
+  const [mode, setMode] = useState<'login' | 'register'>('register')
+  const [handle, setHandle] = useState('')
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    setBusy(true)
+    setError('')
+    try {
+      if (mode === 'register') {
+        await registerAccount({ handle, name, password })
+      } else {
+        await loginAccount(handle, password)
+      }
+      onAuthed()
+    } catch (caught) {
+      const code = caught instanceof Error ? caught.message : 'login'
+      setError(
+        code === 'handle'
+          ? text.handleError
+          : code === 'taken'
+            ? text.takenError
+            : code === 'name'
+              ? text.nameError
+              : code === 'password'
+                ? text.passwordError
+                : text.loginError,
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="page auth-page">
+      <div className="aurora" aria-hidden="true" />
+      <section className="glass auth-card">
+        <img className="brand-mark" src="./icon.png" alt="" />
+        <h1>Picabook</h1>
+        <LangSwitch lang={lang} onChange={onLang} />
+        <div className="auth-tabs">
+          <button
+            type="button"
+            className={mode === 'register' ? 'chip chip-on' : 'chip'}
+            onClick={() => setMode('register')}
+          >
+            {text.register}
+          </button>
+          <button
+            type="button"
+            className={mode === 'login' ? 'chip chip-on' : 'chip'}
+            onClick={() => setMode('login')}
+          >
+            {text.login}
+          </button>
+        </div>
+        <label>
+          {text.handleLabel}
+          <input
+            value={handle}
+            autoCapitalize="none"
+            autoCorrect="off"
+            onChange={(event) => setHandle(event.target.value)}
+          />
+        </label>
+        {mode === 'register' ? (
+          <label>
+            {text.nameLabel}
+            <input value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+        ) : null}
+        <label>
+          {text.passwordLabel}
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        {error ? <p className="auth-error">{error}</p> : null}
+        <button type="button" className="primary" disabled={busy} onClick={() => void submit()}>
+          {mode === 'register' ? text.register : text.login}
+        </button>
+      </section>
+    </div>
+  )
 }
 
 export default function App() {
@@ -274,6 +381,7 @@ export default function App() {
   const [joined, setJoined] = useState<string[]>(() => loadJoinedGroupIds())
   const [now, setNow] = useState(() => Date.now())
   const [lang, setLang] = useState<Lang>(() => loadLang())
+  const [session, setSession] = useState<string | null>(() => getSessionHandle())
   const text = copy[lang]
 
   useEffect(() => {
@@ -314,7 +422,7 @@ export default function App() {
   const group = route.name === 'group' ? groupById(route.id) : undefined
   const profileHandle =
     route.name === 'me'
-      ? ME_HANDLE
+      ? currentHandle()
       : route.name === 'profile'
         ? route.handle
         : null
@@ -351,9 +459,19 @@ export default function App() {
       id: 'me',
       label: text.me,
       route: { name: 'me' },
-      active: route.name === 'me' || (route.name === 'profile' && route.handle === ME_HANDLE),
+      active: route.name === 'me' || (route.name === 'profile' && route.handle === currentHandle()),
     },
   ]
+
+  if (!session) {
+    return (
+      <AuthScreen
+        lang={lang}
+        onLang={changeLang}
+        onAuthed={() => setSession(getSessionHandle())}
+      />
+    )
+  }
 
   return (
     <div className={route.name === 'group' ? 'page page-chat' : 'page'}>
@@ -361,7 +479,7 @@ export default function App() {
       <div className="app-shell">
         <aside className="sidebar glass">
           <a className="brand" href="#/" onClick={() => navigate({ name: 'home' })}>
-            <img className="brand-mark" src="/icon.png" alt="" />
+            <img className="brand-mark" src="./icon.png" alt="" />
             <span>
               <strong>Picabook</strong>
             </span>
@@ -385,7 +503,7 @@ export default function App() {
         <main className="main">
           <header className="topbar glass">
             <a className="brand brand-compact" href="#/">
-              <img className="brand-mark" src="/icon.png" alt="" />
+              <img className="brand-mark" src="./icon.png" alt="" />
               <strong>Picabook</strong>
             </a>
             <div className="topbar-actions">
@@ -435,7 +553,9 @@ export default function App() {
                 <section className="glass rail-card">
                   <h2>{text.people}</h2>
                   <ul className="people-list">
-                    {USERS.filter((user) => user.handle !== ME_HANDLE).map((user) => (
+                    {[...USERS, ...listAccountUsers()]
+                      .filter((user) => user.handle !== currentHandle())
+                      .map((user) => (
                       <li key={user.handle}>
                         <button
                           type="button"
@@ -523,8 +643,20 @@ export default function App() {
                     <p>{displayBio(profileUser, lang)}</p>
                   </div>
                 </section>
-                {profileHandle === ME_HANDLE ? (
-                  <Composer groupId={null} lang={lang} onPosted={refresh} />
+                {profileHandle === currentHandle() ? (
+                  <>
+                    <Composer groupId={null} lang={lang} onPosted={refresh} />
+                    <button
+                      type="button"
+                      className="ghost logout-btn"
+                      onClick={() => {
+                        logoutAccount()
+                        setSession(null)
+                      }}
+                    >
+                      {text.logout}
+                    </button>
+                  </>
                 ) : null}
                 {profilePosts.length === 0 ? (
                   <EmptyState title={text.emptyProfileTitle} />
@@ -642,7 +774,7 @@ function GroupPage({
           <h1>{displayGroupName(group, lang)}</h1>
           <small>
             {text.members(
-              group.memberHandles.includes(ME_HANDLE) || !joined
+              group.memberHandles.includes(currentHandle()) || !joined
                 ? group.memberHandles.length
                 : group.memberHandles.length + 1,
             )}
@@ -663,7 +795,7 @@ function GroupPage({
             <EmptyState title={text.emptyGroupTitle} />
           ) : (
             thread.map((message) => {
-              const mine = message.authorHandle === ME_HANDLE
+              const mine = message.authorHandle === currentHandle()
               const author = userByHandle(message.authorHandle)
               return (
                 <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>

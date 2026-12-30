@@ -1,4 +1,5 @@
-import { ME_HANDLE, SEED_MESSAGES, SEED_POSTS, ttlMs } from './data'
+import { currentHandle } from './auth'
+import { SEED_MESSAGES, SEED_POSTS, ttlMs } from './data'
 import type { ChatMessage, Post, TtlId } from './types'
 
 const STORAGE_KEY = 'picabook.v2'
@@ -64,7 +65,7 @@ export function createPost(input: {
   const now = Date.now()
   const post: Post = {
     id: `p-${now}-${Math.random().toString(36).slice(2, 8)}`,
-    authorHandle: ME_HANDLE,
+    authorHandle: currentHandle(),
     body: input.body.trim(),
     createdAt: now,
     expiresAt: now + ttlMs(input.ttl),
@@ -80,7 +81,7 @@ export function sendChatMessage(groupId: string, body: string): ChatMessage {
   const message: ChatMessage = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     groupId,
-    authorHandle: ME_HANDLE,
+    authorHandle: currentHandle(),
     body: body.trim(),
     createdAt: Date.now(),
   }
