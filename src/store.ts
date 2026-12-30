@@ -1,9 +1,16 @@
 import { currentHandle } from './auth'
-import { SEED_MESSAGES, SEED_POSTS, ttlMs } from './data'
+import {
+  SAMPLE_HANDLES,
+  SAMPLE_MESSAGE_IDS,
+  SAMPLE_POST_IDS,
+  SEED_MESSAGES,
+  SEED_POSTS,
+  ttlMs,
+} from './data'
 import type { ChatMessage, Comment, Notice, NoticeKind, Post, TtlId } from './types'
 
-const STORAGE_KEY = 'picabook.v3'
-const LEGACY_KEY = 'picabook.v2'
+const STORAGE_KEY = 'picabook.v4'
+const LEGACY_KEYS = ['picabook.v3', 'picabook.v2']
 
 type FollowEdge = {
   follower: string
@@ -22,7 +29,7 @@ type StoredState = {
 function defaultState(): StoredState {
   return {
     posts: SEED_POSTS,
-    joinedGroupIds: ['midnight', 'pages'],
+    joinedGroupIds: [],
     messages: SEED_MESSAGES,
     comments: [],
     follows: [],
@@ -32,20 +39,40 @@ function defaultState(): StoredState {
 
 function readState(): StoredState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY)
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ??
+      LEGACY_KEYS.map((key) => localStorage.getItem(key)).find(Boolean) ??
+      null
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw) as Partial<StoredState>
     if (!Array.isArray(parsed.posts) || !Array.isArray(parsed.joinedGroupIds)) {
       return defaultState()
     }
-    return {
-      posts: parsed.posts,
+    const cleaned: StoredState = {
+      posts: parsed.posts.filter(
+        (post) => !SAMPLE_POST_IDS.has(post.id) && !SAMPLE_HANDLES.has(post.authorHandle),
+      ),
       joinedGroupIds: parsed.joinedGroupIds,
-      messages: Array.isArray(parsed.messages) ? parsed.messages : SEED_MESSAGES,
-      comments: Array.isArray(parsed.comments) ? parsed.comments : [],
-      follows: Array.isArray(parsed.follows) ? parsed.follows : [],
-      notices: Array.isArray(parsed.notices) ? parsed.notices : [],
+      messages: (Array.isArray(parsed.messages) ? parsed.messages : SEED_MESSAGES).filter(
+        (message) =>
+          !SAMPLE_MESSAGE_IDS.has(message.id) && !SAMPLE_HANDLES.has(message.authorHandle),
+      ),
+      comments: (Array.isArray(parsed.comments) ? parsed.comments : []).filter(
+        (comment) =>
+          !SAMPLE_POST_IDS.has(comment.postId) && !SAMPLE_HANDLES.has(comment.authorHandle),
+      ),
+      follows: (Array.isArray(parsed.follows) ? parsed.follows : []).filter(
+        (edge) => !SAMPLE_HANDLES.has(edge.follower) && !SAMPLE_HANDLES.has(edge.following),
+      ),
+      notices: (Array.isArray(parsed.notices) ? parsed.notices : []).filter(
+        (notice) =>
+          !SAMPLE_HANDLES.has(notice.fromHandle) &&
+          !SAMPLE_HANDLES.has(notice.toHandle) &&
+          (!notice.postId || !SAMPLE_POST_IDS.has(notice.postId)),
+      ),
     }
+    if (!localStorage.getItem(STORAGE_KEY)) writeState(cleaned)
+    return cleaned
   } catch {
     return defaultState()
   }
