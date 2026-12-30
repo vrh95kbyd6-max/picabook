@@ -789,8 +789,11 @@ export default function App() {
   const text = copy[lang]
 
   useEffect(() => {
-    setLang(loadLang())
-    setTheme(loadTheme())
+    const storedLang = loadLang()
+    const storedTheme = loadTheme()
+    setLang(storedLang)
+    setTheme(storedTheme)
+    applyTheme(storedTheme)
     setRoute(parseHash(window.location.hash))
     const onHash = () => setRoute(parseHash(window.location.hash))
     window.addEventListener('hashchange', onHash)
@@ -815,7 +818,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = text.htmlLang
     document.title = 'Picabook'
-    saveLang(lang)
   }, [lang, text.htmlLang])
 
   async function refresh() {
@@ -836,16 +838,13 @@ export default function App() {
 
   function changeLang(next: Lang) {
     setLang(next)
+    saveLang(next)
   }
 
   function changeTheme(next: Theme) {
     setTheme(next)
     applyTheme(next)
   }
-
-  useEffect(() => {
-    applyTheme(theme)
-  }, [theme])
 
 
   const followingHandles = follows
@@ -987,22 +986,9 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <LangSwitch lang={lang} onChange={changeLang} />
-          <ThemeSwitch theme={theme} lang={lang} onChange={changeTheme} />
         </aside>
 
         <main className="main">
-          <header className="topbar glass">
-            <a className="brand brand-compact" href="#/">
-              <img className="brand-mark" src="/icon.png" alt="" />
-              <strong>Picabook</strong>
-            </a>
-            <div className="topbar-actions">
-              <LangSwitch lang={lang} onChange={changeLang} />
-              <ThemeSwitch theme={theme} lang={lang} onChange={changeTheme} />
-            </div>
-          </header>
-
           {route.name === 'home' ? (
             <div className="layout-home">
               <div className="feed">
@@ -1401,25 +1387,30 @@ export default function App() {
                       onSaved={refresh}
                     />
                     <Composer groupId={null} lang={lang} onPosted={refresh} />
-                    <button
-                      type="button"
-                      className="ghost logout-btn"
-                      onClick={() => {
-                        void logoutAccount().then(() => setSession(null))
-                      }}
-                    >
-                      {text.logout}
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost logout-btn delete-account"
-                      onClick={() => {
-                        if (!window.confirm(text.confirmDelete)) return
-                        void deleteAccount().then(() => setSession(null))
-                      }}
-                    >
-                      {text.deleteAccount}
-                    </button>
+                    <section className="glass settings-card">
+                      <h2>{text.settings}</h2>
+                      <LangSwitch lang={lang} onChange={changeLang} />
+                      <ThemeSwitch theme={theme} lang={lang} onChange={changeTheme} />
+                      <button
+                        type="button"
+                        className="ghost logout-btn"
+                        onClick={() => {
+                          void logoutAccount().then(() => setSession(null))
+                        }}
+                      >
+                        {text.logout}
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost logout-btn delete-account"
+                        onClick={() => {
+                          if (!window.confirm(text.confirmDelete)) return
+                          void deleteAccount().then(() => setSession(null))
+                        }}
+                      >
+                        {text.deleteAccount}
+                      </button>
+                    </section>
                   </>
                 ) : null}
                 {profilePosts.length === 0 ? (

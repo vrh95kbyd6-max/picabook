@@ -741,7 +741,7 @@ h2 {
   .app-shell {
     grid-template-columns: 1fr;
     width: min(100% - 20px, 720px);
-    padding: 10px 0 188px;
+    padding: 16px 0 188px;
   }
 
   .group-card {
@@ -761,27 +761,6 @@ h2 {
 
   .sidebar {
     display: none;
-  }
-
-  .topbar {
-    display: flex;
-    gap: 8px;
-    position: sticky;
-    top: 8px;
-    z-index: 4;
-    border-radius: 999px;
-    background: var(--topbar);
-  }
-
-  .topbar::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: calc(100% - 2px);
-    height: 22px;
-    pointer-events: none;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.88), transparent);
   }
 
   .bottom-nav {
@@ -1152,6 +1131,17 @@ h2 {
 
 .logout-btn {
   width: 100%;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+.settings-card h2 {
+  margin: 0;
 }
 
 .delete-account {
