@@ -356,7 +356,7 @@ export default function App() {
   ]
 
   return (
-    <div className="page">
+    <div className={route.name === 'group' ? 'page page-chat' : 'page'}>
       <div className="aurora" aria-hidden="true" />
       <div className="app-shell">
         <aside className="sidebar glass">
@@ -499,6 +499,7 @@ export default function App() {
           {route.name === 'group' ? (
             group ? (
               <GroupPage
+                key={group.id}
                 group={group}
                 messages={messages}
                 joined={joined.includes(group.id)}
@@ -610,12 +611,19 @@ function GroupPage({
   const text = copy[lang]
   const thread = messages.filter((message) => message.groupId === group.id)
   const [draft, setDraft] = useState('')
-  const endRef = useRef<HTMLDivElement>(null)
+  const [followBottom, setFollowBottom] = useState(true)
+  const threadRef = useRef<HTMLDivElement>(null)
   const canSend = joined && draft.trim().length > 0 && draft.length <= MAX_CHAT_LENGTH
 
+  function scrollThreadToBottom() {
+    const threadEl = threadRef.current
+    if (!threadEl) return
+    threadEl.scrollTop = threadEl.scrollHeight
+  }
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' })
-  }, [thread.length, group.id])
+    if (followBottom) scrollThreadToBottom()
+  }, [thread.length, followBottom])
 
   function submit() {
     if (!canSend) return
@@ -641,37 +649,58 @@ function GroupPage({
           </small>
         </div>
       </header>
-      <div className="chat-thread">
-        {thread.length === 0 ? (
-          <EmptyState title={text.emptyGroupTitle} />
-        ) : (
-          thread.map((message) => {
-            const mine = message.authorHandle === ME_HANDLE
-            const author = userByHandle(message.authorHandle)
-            return (
-              <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>
-                {mine ? null : (
-                  <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
-                    <Avatar user={author} lang={lang} size={28} />
-                  </button>
-                )}
-                <div className={mine ? 'bubble bubble-mine' : 'bubble'}>
+      <div
+        className="chat-thread"
+        ref={threadRef}
+        onScroll={(event) => {
+          const threadEl = event.currentTarget
+          const distance = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight
+          setFollowBottom(distance < 48)
+        }}
+      >
+        <div className="chat-messages">
+          {thread.length === 0 ? (
+            <EmptyState title={text.emptyGroupTitle} />
+          ) : (
+            thread.map((message) => {
+              const mine = message.authorHandle === ME_HANDLE
+              const author = userByHandle(message.authorHandle)
+              return (
+                <div key={message.id} className={mine ? 'bubble-row mine' : 'bubble-row'}>
                   {mine ? null : (
-                    <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                    <button type="button" className="identity" onClick={() => openProfile(message.authorHandle)}>
+                      <Avatar user={author} lang={lang} size={28} />
+                    </button>
                   )}
-                  <RichText
-                    text={displayChatBody(message, lang)}
-                    onTag={(tag) => navigate({ name: 'tag', tag })}
-                    onMention={(handle) => openProfile(handle)}
-                  />
-                  <time>{formatChatTime(message.createdAt, lang)}</time>
+                  <div className={mine ? 'bubble bubble-mine' : 'bubble'}>
+                    {mine ? null : (
+                      <strong>{author ? displayName(author, lang) : message.authorHandle}</strong>
+                    )}
+                    <RichText
+                      text={displayChatBody(message, lang)}
+                      onTag={(tag) => navigate({ name: 'tag', tag })}
+                      onMention={(handle) => openProfile(handle)}
+                    />
+                    <time>{formatChatTime(message.createdAt, lang)}</time>
+                  </div>
                 </div>
-              </div>
-            )
-          })
-        )}
-        <div ref={endRef} />
+              )
+            })
+          )}
+        </div>
       </div>
+      {followBottom ? null : (
+        <button
+          type="button"
+          className="follow-bottom"
+          onClick={() => {
+            setFollowBottom(true)
+            scrollThreadToBottom()
+          }}
+        >
+          {text.latest}
+        </button>
+      )}
       {joined ? (
         <form
           className="chat-composer"
@@ -690,6 +719,7 @@ function GroupPage({
             maxLength={MAX_CHAT_LENGTH}
             placeholder={text.chatPlaceholder}
             onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHAT_LENGTH))}
+            onFocus={() => window.scrollTo(0, 0)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault()
