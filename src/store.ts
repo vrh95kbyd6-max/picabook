@@ -1,5 +1,5 @@
 import { api } from './api'
-import { rememberUsers } from './data'
+import { replaceKnownUsers } from './data'
 import type { ChatMessage, Comment, DmMessage, DmThread, Note, Notice, Post, TtlId, User } from './types'
 
 export type FollowEdge = {
@@ -23,7 +23,7 @@ export type Snapshot = {
 
 export async function loadSnapshot(): Promise<Snapshot> {
   const snapshot = await api<Snapshot>('/api/state')
-  rememberUsers(snapshot.users)
+  replaceKnownUsers(snapshot.users)
   return snapshot
 }
 

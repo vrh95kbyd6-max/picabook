@@ -6,6 +6,39 @@ const databaseUrl = process.env.DATABASE_URL?.trim() ?? ''
 const published = (process.env.CURSOR_APP_ID?.trim() ?? '') !== ''
 const cache = globalThis as unknown as { dbPool?: pg.Pool; dbLocal?: Promise<PGlite> }
 
+type Query = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>
+
+export async function withTransaction(run: (query: Query) => Promise<void>) {
+  if (databaseUrl !== '') {
+    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 })
+    const client = await cache.dbPool.connect()
+    try {
+      await client.query('begin')
+      await run(async (text, params = []) => (await client.query(text, params)).rows)
+      await client.query('commit')
+    } catch (error) {
+      await client.query('rollback')
+      throw error
+    } finally {
+      client.release()
+    }
+    return
+  }
+  const building =
+    process.env.npm_lifecycle_event === 'build' || process.env.NEXT_PHASE === 'phase-production-build'
+  if (published && !building) {
+    throw new Error('DATABASE_URL is not set: declare the database in cursor-app.json and publish again')
+  }
+  cache.dbLocal ??= startLocal().catch((error: unknown) => {
+    cache.dbLocal = undefined
+    throw error
+  })
+  const db = await cache.dbLocal
+  await db.transaction(async (tx) => {
+      await run(async <T,>(text: string, params: unknown[] = []) => (await tx.query<T>(text, params)).rows)
+  })
+}
+
 export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],

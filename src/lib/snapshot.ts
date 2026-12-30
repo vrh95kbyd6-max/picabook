@@ -1,6 +1,13 @@
 import { sql } from './db'
 
-type UserRow = { handle: string; name: string; bio: string; accent: string; has_avatar: boolean }
+type UserRow = {
+  handle: string
+  name: string
+  bio: string
+  accent: string
+  has_avatar: boolean
+  avatar_rev: string | number | null
+}
 type PostRow = {
   id: string
   author_handle: string
@@ -47,7 +54,7 @@ export async function loadSnapshot(handle: string) {
   const [users, posts, likes, comments, messages, members, follows, notices, joined, threads, dmMessages, notes] =
     await Promise.all([
     sql<UserRow>(
-      'select handle, name, bio, accent, (avatar is not null) as has_avatar from accounts order by created_at asc',
+      'select handle, name, bio, accent, (avatar is not null) as has_avatar, avatar_rev from accounts order by created_at asc',
     ),
     sql<PostRow>(
       'select id, author_handle, body, created_at, expires_at, ttl, group_id, (photo is not null) as has_photo from posts where expires_at > $1 order by created_at desc',
@@ -111,7 +118,9 @@ export async function loadSnapshot(handle: string) {
       bio: user.bio,
       bioEn: user.bio,
       accent: user.accent,
-      avatarUrl: user.has_avatar ? `/api/avatars/${encodeURIComponent(user.handle)}` : undefined,
+      avatarUrl: user.has_avatar
+        ? `/api/avatars/${encodeURIComponent(user.handle)}?v=${user.avatar_rev ?? 0}`
+        : undefined,
     })),
     posts: posts.map((post) => ({
       id: post.id,

@@ -449,7 +449,9 @@ function ProfileEditor({ lang, onSaved }: { lang: Lang; onSaved: () => void }) {
   const user = userByHandle(currentHandle())
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(user?.name ?? '')
+  const [handle, setHandle] = useState(user?.handle ?? '')
   const [bio, setBio] = useState(user?.bio ?? '')
+  const [error, setError] = useState('')
 
   if (!open) {
     return (
@@ -464,13 +466,43 @@ function ProfileEditor({ lang, onSaved }: { lang: Lang; onSaved: () => void }) {
       className="glass profile-editor"
       onSubmit={(event) => {
         event.preventDefault()
-        void updateProfile({ name, bio }).then((user) => {
-          if (!user) return
-          setOpen(false)
-          onSaved()
-        })
+        setError('')
+        void updateProfile({ name, bio, handle })
+          .then((user) => {
+            if (!user) return
+            setOpen(false)
+            onSaved()
+          })
+          .catch((caught) => {
+            const code = caught instanceof Error ? caught.message : 'invalid'
+            setError(code === 'handle' ? text.handleError : code === 'taken' ? text.handleTaken : text.nameError)
+          })
       }}
     >
+      <div className="profile-photo-edit">
+        <Avatar user={user} lang={lang} size={72} />
+        <label className="photo-pick">
+          {text.addProfilePhoto}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (!file) return
+              void uploadAvatar(file).then(onSaved)
+            }}
+          />
+        </label>
+      </div>
+      <label>
+        {text.usernameLabel}
+        <input
+          value={handle}
+          autoCapitalize="none"
+          autoCorrect="off"
+          onChange={(event) => setHandle(event.target.value)}
+        />
+      </label>
       <label>
         {text.nameLabel}
         <input value={name} onChange={(event) => setName(event.target.value)} />
@@ -479,18 +511,7 @@ function ProfileEditor({ lang, onSaved }: { lang: Lang; onSaved: () => void }) {
         {text.bioLabel}
         <input value={bio} onChange={(event) => setBio(event.target.value)} />
       </label>
-      <label className="photo-pick">
-        {text.addProfilePhoto}
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (!file) return
-            void uploadAvatar(file).then(onSaved)
-          }}
-        />
-      </label>
+      {error ? <p className="auth-error">{error}</p> : null}
       <button type="submit" className="primary">
         {text.saveProfile}
       </button>

@@ -467,7 +467,7 @@ h2 {
 }
 
 .primary:hover:not(:disabled) {
-  background: #f2f2f7;
+  filter: brightness(0.92);
 }
 
 .primary:disabled {
@@ -1248,6 +1248,12 @@ h2 {
 
 .settings-card h2 {
   margin: 0;
+}
+
+.profile-photo-edit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .delete-account {

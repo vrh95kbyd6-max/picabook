@@ -120,12 +120,13 @@ export async function logoutAccount() {
   sessionHandle = null
 }
 
-export async function updateProfile(input: { name: string; bio: string }): Promise<User | null> {
+export async function updateProfile(input: { name: string; bio: string; handle: string }): Promise<User | null> {
   if (!sessionHandle) return null
   const account = await api<{ handle: string; name: string; bio: string; accent: string }>('/api/profile', {
     method: 'POST',
     body: JSON.stringify(input),
   })
+  sessionHandle = account.handle
   const user = toUser(account)
   rememberUsers([user])
   return user

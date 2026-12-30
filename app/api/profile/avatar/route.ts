@@ -10,9 +10,10 @@ export async function POST(request: Request) {
   const form = await request.formData()
   const photo = await readImage(form.get('photo'))
   if (!photo || photo === 'too-large' || photo === 'bad-type') return error('photo', 400)
-  await sql('update accounts set avatar = $1, avatar_type = $2 where handle = $3', [
+  await sql('update accounts set avatar = $1, avatar_type = $2, avatar_rev = $3 where handle = $4', [
     photo.bytes,
     photo.type,
+    Date.now(),
     account.handle,
   ])
   return json({ ok: true })

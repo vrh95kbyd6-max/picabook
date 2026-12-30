@@ -19,6 +19,11 @@ export function rememberUsers(users: User[]) {
   for (const user of users) knownUsers.set(user.handle, user)
 }
 
+export function replaceKnownUsers(users: User[]) {
+  knownUsers.clear()
+  rememberUsers(users)
+}
+
 export function listKnownUsers(): User[] {
   return [...knownUsers.values()]
 }
