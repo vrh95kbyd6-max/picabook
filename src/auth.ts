@@ -4,7 +4,13 @@ import type { User } from './types'
 
 let sessionHandle: string | null = null
 
-function toUser(account: { handle: string; name: string; bio: string; accent: string }): User {
+function toUser(account: {
+  handle: string
+  name: string
+  bio: string
+  accent: string
+  avatarUrl?: string
+}): User {
   return {
     handle: account.handle,
     name: account.name,
@@ -12,6 +18,7 @@ function toUser(account: { handle: string; name: string; bio: string; accent: st
     bio: account.bio,
     bioEn: account.bio,
     accent: account.accent,
+    avatarUrl: account.avatarUrl,
   }
 }
 

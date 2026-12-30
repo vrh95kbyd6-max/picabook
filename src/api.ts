@@ -3,7 +3,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     credentials: 'same-origin',
     ...init,
     headers: {
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
+      ...(init?.body && !(init.body instanceof FormData) ? { 'content-type': 'application/json' } : {}),
       ...init?.headers,
     },
   })

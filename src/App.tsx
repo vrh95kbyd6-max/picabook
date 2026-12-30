@@ -33,18 +33,21 @@ import { displayTag, extractTags, tagsMatch } from './tags'
 import { navigate, parseHash } from './route'
 import {
   addComment,
+  clearNote,
   createPost,
   deletePost,
   loadSnapshot,
   markNoticesRead,
+  saveNote,
   sendChatMessage,
   sendDm,
   startDm,
+  uploadAvatar,
   toggleFollow,
   toggleGroup,
   toggleLike,
 } from './store'
-import type { ChatMessage, Comment, DmMessage, DmThread, Group, Notice, Post, Route, TtlId, User } from './types'
+import type { ChatMessage, Comment, DmMessage, DmThread, Group, Note, Notice, Post, Route, TtlId, User } from './types'
 
 function NavIcon({ id }: { id: string }) {
   if (id === 'home') {
@@ -117,6 +120,18 @@ function Avatar({
   size?: number
 }) {
   const label = user ? displayName(user, lang).slice(0, 1) : '?'
+  if (user?.avatarUrl) {
+    return (
+      <img
+        className="avatar avatar-photo"
+        src={user.avatarUrl}
+        alt=""
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+      />
+    )
+  }
   return (
     <span
       className="avatar"
@@ -203,8 +218,10 @@ function Composer({
   const text = copy[lang]
   const [draft, setDraft] = useState('')
   const [ttl, setTtl] = useState<TtlId>('1d')
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [preview, setPreview] = useState('')
   const remaining = MAX_POST_LENGTH - draft.length
-  const canPost = draft.trim().length > 0 && draft.length <= MAX_POST_LENGTH
+  const canPost = (draft.trim().length > 0 || Boolean(photo)) && draft.length <= MAX_POST_LENGTH
   const ttlLabel: Record<TtlId, string> = {
     '1h': text.ttl1h,
     '1d': text.ttl1d,
@@ -217,8 +234,10 @@ function Composer({
 
   function submit() {
     if (!canPost) return
-    void createPost({ body: draft, ttl, groupId }).then(() => {
+    void createPost({ body: draft, ttl, groupId, photo }).then(() => {
       setDraft('')
+      setPhoto(null)
+      setPreview('')
       onPosted()
     })
   }
@@ -239,6 +258,20 @@ function Composer({
         placeholder={text.composerPlaceholder}
         onChange={(event) => handleChange(event.target.value)}
       />
+      <label className="photo-pick">
+        {text.addPhoto}
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(event) => {
+            const file = event.target.files?.[0] ?? null
+            setPhoto(file)
+            setPreview(file ? URL.createObjectURL(file) : '')
+          }}
+        />
+      </label>
+      {photo ? <small className="photo-name">{photo.name}</small> : null}
+      {preview ? <img className="composer-preview" src={preview} alt="" /> : null}
       <div className="composer-meta">
         <div className="ttl-row" role="radiogroup" aria-label={text.ttlAria}>
           {TTL_OPTIONS.map((option) => (
@@ -319,6 +352,8 @@ function PostCard({
         </button>
         <span className="expiry">{remainingLabel(post.expiresAt, now, lang)}</span>
       </header>
+      {post.photoUrl ? <img className="post-photo" src={post.photoUrl} alt="" /> : null}
+      {displayPostBody(post, lang) ? (
       <RichText
         text={displayPostBody(post, lang)}
         onTag={(tag) => navigate({ name: 'tag', tag: displayTag(tag, lang) })}
@@ -330,6 +365,7 @@ function PostCard({
           )
         }
       />
+      ) : null}
       {group && showGroupPill ? (
         <button
           type="button"
@@ -438,9 +474,78 @@ function ProfileEditor({ lang, onSaved }: { lang: Lang; onSaved: () => void }) {
         {text.bioLabel}
         <input value={bio} onChange={(event) => setBio(event.target.value)} />
       </label>
+      <label className="photo-pick">
+        {text.addProfilePhoto}
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (!file) return
+            void uploadAvatar(file).then(onSaved)
+          }}
+        />
+      </label>
       <button type="submit" className="primary">
         {text.saveProfile}
       </button>
+    </form>
+  )
+}
+
+function NoteBubble({ note }: { note?: Note }) {
+  if (!note) return null
+  return <span className="note-bubble">{note.body}</span>
+}
+
+function NoteEditor({
+  note,
+  lang,
+  onSaved,
+}: {
+  note?: Note
+  lang: Lang
+  onSaved: () => void
+}) {
+  const text = copy[lang]
+  const [draft, setDraft] = useState(note?.body ?? '')
+  return (
+    <form
+      className="glass note-editor"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!draft.trim()) return
+        void saveNote(draft).then(() => onSaved())
+      }}
+    >
+      <label>
+        {text.noteLabel}
+        <input
+          value={draft}
+          maxLength={MAX_POST_LENGTH}
+          placeholder={text.notePlaceholder}
+          onChange={(event) => setDraft(event.target.value.slice(0, MAX_POST_LENGTH))}
+        />
+      </label>
+      <div className="note-actions">
+        <button type="submit" className="primary" disabled={!draft.trim()}>
+          {text.shareNote}
+        </button>
+        {note ? (
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              void clearNote().then(() => {
+                setDraft('')
+                onSaved()
+              })
+            }}
+          >
+            {text.clearNote}
+          </button>
+        ) : null}
+      </div>
     </form>
   )
 }
@@ -591,6 +696,7 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [threads, setThreads] = useState<DmThread[]>([])
   const [dmMessages, setDmMessages] = useState<DmMessage[]>([])
+  const [notes, setNotes] = useState<Note[]>([])
   const [joined, setJoined] = useState<string[]>([])
   const [comments, setComments] = useState<Comment[]>([])
   const [follows, setFollows] = useState<{ follower: string; following: string }[]>([])
@@ -643,6 +749,7 @@ export default function App() {
     setMessages(snapshot.messages)
     setThreads(snapshot.threads ?? [])
     setDmMessages(snapshot.dmMessages ?? [])
+    setNotes(snapshot.notes ?? [])
     setJoined(snapshot.joinedGroupIds)
     setComments(snapshot.comments)
     setFollows(snapshot.follows)
@@ -1027,6 +1134,42 @@ export default function App() {
 
           {route.name === 'messages' ? (
             <div className="stack">
+              <section className="glass notes-tray">
+                <h2>{text.notesRow}</h2>
+                <div className="notes-row">
+                  <button
+                    type="button"
+                    className="note-person"
+                    onClick={() => navigate({ name: 'me' })}
+                  >
+                    <NoteBubble note={notes.find((note) => note.handle === currentHandle())} />
+                    <Avatar user={userByHandle(currentHandle())} lang={lang} size={52} />
+                    <small>{text.yourNote}</small>
+                  </button>
+                  {notes
+                    .filter((note) => note.handle !== currentHandle())
+                    .map((note) => {
+                      const person = userByHandle(note.handle)
+                      return (
+                        <button
+                          key={note.handle}
+                          type="button"
+                          className="note-person"
+                          onClick={() => {
+                            void startDm(note.handle).then(() => {
+                              void refresh()
+                              navigate({ name: 'dm', handle: note.handle })
+                            })
+                          }}
+                        >
+                          <NoteBubble note={note} />
+                          <Avatar user={person} lang={lang} size={52} />
+                          <small>{person ? displayName(person, lang) : note.handle}</small>
+                        </button>
+                      )
+                    })}
+                </div>
+              </section>
               {threads.length === 0 ? <EmptyState title={text.emptyMessagesTitle} /> : null}
               {threads
                 .map((thread) => {
@@ -1115,7 +1258,10 @@ export default function App() {
             profileUser ? (
               <div className="stack">
                 <section className="glass hero-card profile-hero">
-                  <Avatar user={profileUser} lang={lang} size={72} />
+                  <div className="profile-avatar">
+                    <NoteBubble note={notes.find((note) => note.handle === profileUser.handle)} />
+                    <Avatar user={profileUser} lang={lang} size={72} />
+                  </div>
                   <div>
                     <h1>{displayName(profileUser, lang)}</h1>
                     <p>@{profileUser.handle}</p>
@@ -1172,6 +1318,11 @@ export default function App() {
                 )}
                 {profileHandle === currentHandle() ? (
                   <>
+                    <NoteEditor
+                      note={notes.find((note) => note.handle === currentHandle())}
+                      lang={lang}
+                      onSaved={refresh}
+                    />
                     <Composer groupId={null} lang={lang} onPosted={refresh} />
                     <button
                       type="button"

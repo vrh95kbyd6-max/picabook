@@ -7,6 +7,7 @@ export type User = {
   bio: string
   bioEn: string
   accent: string
+  avatarUrl?: string
 }
 
 export type Group = {
@@ -28,6 +29,13 @@ export type Post = {
   ttl: TtlId
   groupId: string | null
   likedBy?: string[]
+  photoUrl?: string
+}
+
+export type Note = {
+  handle: string
+  body: string
+  expiresAt: number
 }
 
 export type ChatMessage = {

@@ -1,6 +1,6 @@
 import { api } from './api'
 import { rememberUsers } from './data'
-import type { ChatMessage, Comment, DmMessage, DmThread, Notice, Post, TtlId, User } from './types'
+import type { ChatMessage, Comment, DmMessage, DmThread, Note, Notice, Post, TtlId, User } from './types'
 
 export type FollowEdge = {
   follower: string
@@ -18,6 +18,7 @@ export type Snapshot = {
   notices: Notice[]
   threads: DmThread[]
   dmMessages: DmMessage[]
+  notes: Note[]
 }
 
 export async function loadSnapshot(): Promise<Snapshot> {
@@ -26,8 +27,32 @@ export async function loadSnapshot(): Promise<Snapshot> {
   return snapshot
 }
 
-export async function createPost(input: { body: string; ttl: TtlId; groupId: string | null }) {
-  await api('/api/posts', { method: 'POST', body: JSON.stringify(input) })
+export async function createPost(input: {
+  body: string
+  ttl: TtlId
+  groupId: string | null
+  photo?: File | null
+}) {
+  const form = new FormData()
+  form.set('body', input.body)
+  form.set('ttl', input.ttl)
+  form.set('groupId', input.groupId ?? '')
+  if (input.photo) form.set('photo', input.photo)
+  await api('/api/posts', { method: 'POST', body: form })
+}
+
+export async function uploadAvatar(photo: File) {
+  const form = new FormData()
+  form.set('photo', photo)
+  await api('/api/profile/avatar', { method: 'POST', body: form })
+}
+
+export async function saveNote(body: string) {
+  await api('/api/notes', { method: 'POST', body: JSON.stringify({ body }) })
+}
+
+export async function clearNote() {
+  await api('/api/notes', { method: 'DELETE' })
 }
 
 export async function deletePost(postId: string) {

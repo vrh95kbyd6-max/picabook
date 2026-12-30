@@ -1,6 +1,6 @@
 import { sql } from './db'
 
-type UserRow = { handle: string; name: string; bio: string; accent: string }
+type UserRow = { handle: string; name: string; bio: string; accent: string; has_avatar: boolean }
 type PostRow = {
   id: string
   author_handle: string
@@ -9,6 +9,7 @@ type PostRow = {
   expires_at: string | number
   ttl: string
   group_id: string | null
+  has_photo: boolean
 }
 type MessageRow = {
   id: string
@@ -43,11 +44,13 @@ function stamp(value: string | number) {
 
 export async function loadSnapshot(handle: string) {
   const now = Date.now()
-  const [users, posts, likes, comments, messages, members, follows, notices, joined, threads, dmMessages] =
+  const [users, posts, likes, comments, messages, members, follows, notices, joined, threads, dmMessages, notes] =
     await Promise.all([
-    sql<UserRow>('select handle, name, bio, accent from accounts order by created_at asc'),
+    sql<UserRow>(
+      'select handle, name, bio, accent, (avatar is not null) as has_avatar from accounts order by created_at asc',
+    ),
     sql<PostRow>(
-      'select id, author_handle, body, created_at, expires_at, ttl, group_id from posts where expires_at > $1 order by created_at desc',
+      'select id, author_handle, body, created_at, expires_at, ttl, group_id, (photo is not null) as has_photo from posts where expires_at > $1 order by created_at desc',
       [now],
     ),
     sql<LikeRow>('select post_id, handle from likes'),
@@ -80,6 +83,16 @@ export async function loadSnapshot(handle: string) {
        order by m.created_at asc`,
       [handle],
     ),
+    sql<{ handle: string; body: string; expires_at: string | number }>(
+      `select n.handle, n.body, n.expires_at
+       from notes n
+       where n.expires_at > $1
+         and (
+           n.handle = $2
+           or exists (select 1 from follows f where f.follower = $2 and f.following = n.handle)
+         )`,
+      [now, handle],
+    ),
   ])
 
   const likedBy = new Map<string, string[]>()
@@ -98,6 +111,7 @@ export async function loadSnapshot(handle: string) {
       bio: user.bio,
       bioEn: user.bio,
       accent: user.accent,
+      avatarUrl: user.has_avatar ? `/api/avatars/${encodeURIComponent(user.handle)}` : undefined,
     })),
     posts: posts.map((post) => ({
       id: post.id,
@@ -108,6 +122,7 @@ export async function loadSnapshot(handle: string) {
       ttl: post.ttl,
       groupId: post.group_id,
       likedBy: likedBy.get(post.id) ?? [],
+      photoUrl: post.has_photo ? `/api/posts/${encodeURIComponent(post.id)}/photo` : undefined,
     })),
     comments: comments
       .filter((comment) => liveIds.has(comment.post_id))
@@ -128,6 +143,11 @@ export async function loadSnapshot(handle: string) {
     members: members,
     joinedGroupIds: joined.map((row) => row.group_id),
     follows,
+    notes: notes.map((note) => ({
+      handle: note.handle,
+      body: note.body,
+      expiresAt: stamp(note.expires_at),
+    })),
     threads: threads.map((thread) => ({
       id: thread.id,
       handle: thread.handle_a === handle ? thread.handle_b : thread.handle_a,

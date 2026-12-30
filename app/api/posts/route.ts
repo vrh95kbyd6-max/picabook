@@ -1,6 +1,7 @@
 import { GROUPS, MAX_POST_LENGTH, ttlMs } from '@/data'
 import { sql } from '@/lib/db'
-import { addNotice, assertSameOrigin, error, json, newId, readJson, requireAccount } from '@/lib/http'
+import { addNotice, assertSameOrigin, error, json, newId, requireAccount } from '@/lib/http'
+import { readImage } from '@/lib/image'
 import type { TtlId } from '@/types'
 
 const TTLS = new Set(['1h', '1d', '7d'])
@@ -11,21 +12,25 @@ export async function POST(request: Request) {
   if (blocked) return blocked
   const account = await requireAccount(request)
   if (account instanceof Response) return account
-  const body = await readJson(request)
-  if (!body) return error('invalid', 400)
-  const text = String(body.body ?? '').trim()
-  const ttl = String(body.ttl ?? '') as TtlId
-  const groupId = body.groupId == null || body.groupId === '' ? null : String(body.groupId)
-  if (!text || text.length > MAX_POST_LENGTH) return error('invalid', 400)
+
+  const form = await request.formData()
+  const text = String(form.get('body') ?? '').trim()
+  const ttl = String(form.get('ttl') ?? '') as TtlId
+  const groupRaw = String(form.get('groupId') ?? '')
+  const groupId = groupRaw ? groupRaw : null
+  const photo = await readImage(form.get('photo'))
+  if (photo === 'too-large' || photo === 'bad-type') return error('photo', 400)
+  if (text.length > MAX_POST_LENGTH) return error('invalid', 400)
+  if (!text && !photo) return error('invalid', 400)
   if (!TTLS.has(ttl)) return error('invalid', 400)
   if (groupId && !GROUP_IDS.has(groupId)) return error('invalid', 400)
 
   const now = Date.now()
   const id = newId('p')
   await sql(
-    `insert into posts (id, author_handle, body, created_at, expires_at, ttl, group_id)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [id, account.handle, text, now, now + ttlMs(ttl), ttl, groupId],
+    `insert into posts (id, author_handle, body, created_at, expires_at, ttl, group_id, photo, photo_type)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [id, account.handle, text, now, now + ttlMs(ttl), ttl, groupId, photo?.bytes ?? null, photo?.type ?? null],
   )
   const mentions = [...text.matchAll(/@([\w]+)/g)].map((match) => match[1])
   for (const handle of new Set(mentions)) {
