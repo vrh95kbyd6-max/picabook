@@ -1,5 +1,6 @@
 import { sql } from '@/lib/db'
 import { addNotice, assertSameOrigin, error, json, requireAccount } from '@/lib/http'
+import { canSeePost } from '@/lib/visibility'
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const blocked = assertSameOrigin(request)
@@ -13,6 +14,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   )
   const post = posts[0]
   if (!post || Number(post.expires_at) <= Date.now()) return error('missing', 404)
+  if (!(await canSeePost(account.handle, id))) return error('missing', 404)
   const existing = await sql('select handle from likes where post_id = $1 and handle = $2', [id, account.handle])
   if (existing.length > 0) {
     await sql('delete from likes where post_id = $1 and handle = $2', [id, account.handle])

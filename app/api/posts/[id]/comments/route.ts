@@ -1,5 +1,6 @@
 import { sql } from '@/lib/db'
 import { addNotice, assertSameOrigin, error, json, newId, readJson, requireAccount } from '@/lib/http'
+import { canSeePost } from '@/lib/visibility'
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const blocked = assertSameOrigin(request)
@@ -17,6 +18,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   )
   const post = posts[0]
   if (!post || Number(post.expires_at) <= Date.now()) return error('missing', 404)
+  if (!(await canSeePost(account.handle, id))) return error('missing', 404)
   await sql(
     'insert into comments (id, post_id, author_handle, body, created_at) values ($1, $2, $3, $4, $5)',
     [newId('c'), id, account.handle, text, Date.now()],

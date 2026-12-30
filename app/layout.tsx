@@ -9,19 +9,18 @@ export const metadata: Metadata = {
     icon: '/favicon.png',
     apple: '/apple-touch-icon.png',
   },
-  openGraph: {
-    title: 'Picabook',
-    images: [{ url: '/og.jpg', width: 1200, height: 630, type: 'image/jpeg' }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-  },
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-Hant" suppressHydrationWarning>
       <head>
+        <meta property="og:title" content="Picabook" />
+        <meta property="og:image" content="/og.jpg" />
+        <meta property="og:image:type" content="image/jpeg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
         <meta name="theme-color" content="#f5f5f7" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

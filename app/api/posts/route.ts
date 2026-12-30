@@ -2,6 +2,7 @@ import { GROUPS, MAX_POST_LENGTH, ttlMs } from '@/data'
 import { sql } from '@/lib/db'
 import { addNotice, assertSameOrigin, error, json, newId, requireAccount } from '@/lib/http'
 import { readImage } from '@/lib/image'
+import { isGroupMember } from '@/lib/visibility'
 import type { TtlId } from '@/types'
 
 const TTLS = new Set(['1h', '1d', '7d'])
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
   if (!text && !photo) return error('invalid', 400)
   if (!TTLS.has(ttl)) return error('invalid', 400)
   if (groupId && !GROUP_IDS.has(groupId)) return error('invalid', 400)
+  if (groupId && !(await isGroupMember(account.handle, groupId))) return error('forbidden', 403)
 
   const now = Date.now()
   const id = newId('p')

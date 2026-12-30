@@ -57,13 +57,45 @@ export async function loadSnapshot(handle: string) {
       'select handle, name, bio, accent, (avatar is not null) as has_avatar, avatar_rev from accounts order by created_at asc',
     ),
     sql<PostRow>(
-      'select id, author_handle, body, created_at, expires_at, ttl, group_id, (photo is not null) as has_photo from posts where expires_at > $1 order by created_at desc',
-      [now],
+      `select id, author_handle, body, created_at, expires_at, ttl, group_id, (photo is not null) as has_photo
+       from posts
+       where expires_at > $1
+         and (
+           group_id is null
+           or group_id in (select group_id from group_members where handle = $2)
+         )
+       order by created_at desc`,
+      [now, handle],
     ),
-    sql<LikeRow>('select post_id, handle from likes'),
-    sql<CommentRow>('select id, post_id, author_handle, body, created_at from comments order by created_at asc'),
+    sql<LikeRow>(
+      `select l.post_id, l.handle
+       from likes l
+       join posts p on p.id = l.post_id
+       where p.expires_at > $1
+         and (
+           p.group_id is null
+           or p.group_id in (select group_id from group_members where handle = $2)
+         )`,
+      [now, handle],
+    ),
+    sql<CommentRow>(
+      `select c.id, c.post_id, c.author_handle, c.body, c.created_at
+       from comments c
+       join posts p on p.id = c.post_id
+       where p.expires_at > $1
+         and (
+           p.group_id is null
+           or p.group_id in (select group_id from group_members where handle = $2)
+         )
+       order by c.created_at asc`,
+      [now, handle],
+    ),
     sql<MessageRow>(
-      'select id, group_id, author_handle, body, created_at from messages order by created_at asc',
+      `select id, group_id, author_handle, body, created_at
+       from messages
+       where group_id in (select group_id from group_members where handle = $1)
+       order by created_at asc`,
+      [handle],
     ),
     sql<MemberRow>('select group_id, handle from group_members'),
     sql<FollowRow>('select follower, following from follows'),
