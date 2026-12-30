@@ -31,7 +31,7 @@ body,
 }
 
 html {
-  scroll-padding-bottom: 120px;
+  scroll-padding-bottom: 148px;
 }
 
 body {
@@ -460,7 +460,7 @@ h2 {
   .app-shell {
     grid-template-columns: 1fr;
     width: min(100% - 20px, 720px);
-    padding: 12px 0 120px;
+    padding: 12px 0 148px;
   }
 
   .group-card {
@@ -491,11 +491,18 @@ h2 {
     position: fixed;
     left: 10px;
     right: 10px;
-    bottom: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
     z-index: 5;
     flex-direction: row;
     justify-content: space-around;
     padding: 8px;
+  }
+
+  .post-card,
+  .group-pill,
+  .token,
+  .primary {
+    scroll-margin-bottom: 96px;
   }
 
   .bottom-nav .nav-btn {

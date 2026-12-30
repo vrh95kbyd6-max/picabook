@@ -121,10 +121,12 @@ function PostCard({
   post,
   now,
   onOpenProfile,
+  showGroupPill = true,
 }: {
   post: Post
   now: number
   onOpenProfile: (handle: string) => void
+  showGroupPill?: boolean
 }) {
   const author = userByHandle(post.authorHandle)
   const group = post.groupId ? groupById(post.groupId) : undefined
@@ -156,7 +158,7 @@ function PostCard({
           )
         }
       />
-      {group ? (
+      {group && showGroupPill ? (
         <button
           type="button"
           className="group-pill"
@@ -438,6 +440,7 @@ export default function App() {
                         key={post.id}
                         post={post}
                         now={now}
+                        showGroupPill={false}
                         onOpenProfile={(handle) =>
                           navigate(
                             handle === ME_HANDLE
