@@ -5,7 +5,15 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <script>
+      try {
+        var theme = localStorage.getItem('picabook.theme')
+        document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light'
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
     <meta name="description" content="Picabook is a glass wall for 60-character notes that fade." />
     <meta property="og:title" content="Picabook" />
     <meta property="og:image" content="/og.jpg" />

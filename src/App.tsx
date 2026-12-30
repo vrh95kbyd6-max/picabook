@@ -23,6 +23,7 @@ import {
   registerAccount,
 } from './auth'
 import { copy, loadLang, remainingLabel, saveLang, type Lang } from './i18n'
+import { applyTheme, loadTheme, type Theme } from './theme'
 import { RichText } from './richText'
 import { displayTag, extractTags, tagsMatch } from './tags'
 import { navigate, parseHash } from './route'
@@ -90,6 +91,36 @@ function Avatar({
     >
       {label}
     </span>
+  )
+}
+
+function ThemeSwitch({
+  theme,
+  lang,
+  onChange,
+}: {
+  theme: Theme
+  lang: Lang
+  onChange: (theme: Theme) => void
+}) {
+  const text = copy[lang]
+  return (
+    <div className="lang-switch" role="group" aria-label={text.themeAria}>
+      <button
+        type="button"
+        className={theme === 'light' ? 'chip chip-on' : 'chip'}
+        onClick={() => onChange('light')}
+      >
+        {text.whiteMode}
+      </button>
+      <button
+        type="button"
+        className={theme === 'dark' ? 'chip chip-on' : 'chip'}
+        onClick={() => onChange('dark')}
+      >
+        {text.darkMode}
+      </button>
+    </div>
   )
 }
 
@@ -276,11 +307,15 @@ function openProfile(handle: string) {
 
 function AuthScreen({
   lang,
+  theme,
   onLang,
+  onTheme,
   onAuthed,
 }: {
   lang: Lang
+  theme: Theme
   onLang: (lang: Lang) => void
+  onTheme: (theme: Theme) => void
   onAuthed: () => void
 }) {
   const text = copy[lang]
@@ -326,6 +361,7 @@ function AuthScreen({
         <img className="brand-mark" src="./icon.png" alt="" />
         <h1>Picabook</h1>
         <LangSwitch lang={lang} onChange={onLang} />
+        <ThemeSwitch theme={theme} lang={lang} onChange={onTheme} />
         <div className="auth-tabs">
           <button
             type="button"
@@ -381,6 +417,7 @@ export default function App() {
   const [joined, setJoined] = useState<string[]>(() => loadJoinedGroupIds())
   const [now, setNow] = useState(() => Date.now())
   const [lang, setLang] = useState<Lang>(() => loadLang())
+  const [theme, setTheme] = useState<Theme>(() => loadTheme())
   const [session, setSession] = useState<string | null>(() => getSessionHandle())
   const text = copy[lang]
 
@@ -417,6 +454,15 @@ export default function App() {
   function changeLang(next: Lang) {
     setLang(next)
   }
+
+  function changeTheme(next: Theme) {
+    setTheme(next)
+    applyTheme(next)
+  }
+
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
 
   const homePosts = posts
   const group = route.name === 'group' ? groupById(route.id) : undefined
@@ -467,7 +513,9 @@ export default function App() {
     return (
       <AuthScreen
         lang={lang}
+        theme={theme}
         onLang={changeLang}
+        onTheme={changeTheme}
         onAuthed={() => setSession(getSessionHandle())}
       />
     )
@@ -498,6 +546,7 @@ export default function App() {
             ))}
           </nav>
           <LangSwitch lang={lang} onChange={changeLang} />
+          <ThemeSwitch theme={theme} lang={lang} onChange={changeTheme} />
         </aside>
 
         <main className="main">
@@ -508,6 +557,7 @@ export default function App() {
             </a>
             <div className="topbar-actions">
               <LangSwitch lang={lang} onChange={changeLang} />
+              <ThemeSwitch theme={theme} lang={lang} onChange={changeTheme} />
             </div>
           </header>
 
