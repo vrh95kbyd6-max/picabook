@@ -49,6 +49,15 @@ export async function restoreSession(): Promise<string | null> {
   }
 }
 
+type AccountPayload = { handle: string; name: string; bio: string; accent: string }
+
+function keepUser(account: AccountPayload) {
+  sessionHandle = account.handle
+  const user = toUser(account)
+  rememberUsers([user])
+  return user
+}
+
 export async function startEmailSignIn(email: string) {
   return api<{ ok: true; previewCode?: string }>('/api/auth/email/start', {
     method: 'POST',
@@ -56,15 +65,48 @@ export async function startEmailSignIn(email: string) {
   })
 }
 
-export async function verifyEmailSignIn(email: string, code: string): Promise<User> {
-  const account = await api<{ handle: string; name: string; bio: string; accent: string }>(
-    '/api/auth/email/verify',
-    { method: 'POST', body: JSON.stringify({ email, code }) },
-  )
-  sessionHandle = account.handle
-  const user = toUser(account)
-  rememberUsers([user])
-  return user
+export async function verifyEmailSignIn(email: string, code: string, remember = true): Promise<User> {
+  const account = await api<AccountPayload>('/api/auth/email/verify', {
+    method: 'POST',
+    body: JSON.stringify({ email, code, remember }),
+  })
+  return keepUser(account)
+}
+
+export async function registerWithPassword(email: string, password: string, remember = true) {
+  const account = await api<AccountPayload>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, remember }),
+  })
+  return keepUser(account)
+}
+
+export async function loginWithPassword(email: string, password: string, remember = true) {
+  const account = await api<AccountPayload>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, remember }),
+  })
+  return keepUser(account)
+}
+
+export async function startPasswordReset(email: string) {
+  return api<{ ok: true; previewCode?: string }>('/api/auth/forgot', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export async function resetPassword(email: string, code: string, password: string) {
+  const account = await api<AccountPayload>('/api/auth/reset', {
+    method: 'POST',
+    body: JSON.stringify({ email, code, password }),
+  })
+  return keepUser(account)
+}
+
+export async function deleteAccount() {
+  await api('/api/auth/account', { method: 'DELETE' })
+  sessionHandle = null
 }
 
 export async function loadProviders() {

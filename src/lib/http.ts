@@ -102,17 +102,16 @@ export async function clearSession(request: Request) {
   if (token) await sql('delete from sessions where token_hash = $1', [hashToken(token)])
 }
 
-export function sessionCookie(token: string, request: Request) {
+export function sessionCookie(token: string, request: Request, remember = true) {
   const secure = new URL(request.url).protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https'
-  const parts = [
-    `${COOKIE}=${token}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${Math.floor(SESSION_MS / 1000)}`,
-  ]
+  const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax']
+  if (remember) parts.push(`Max-Age=${Math.floor(SESSION_MS / 1000)}`)
   if (secure) parts.push('Secure')
   return parts.join('; ')
+}
+
+export function wantsRemember(body: Record<string, unknown> | null) {
+  return body?.remember !== false
 }
 
 export function expiredCookie() {

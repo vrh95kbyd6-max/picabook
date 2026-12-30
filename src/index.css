@@ -1136,8 +1136,27 @@ h2 {
   width: 100%;
 }
 
+.auth-remember,
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-remember input {
+  width: auto;
+}
+
 .logout-btn {
   width: 100%;
+}
+
+.delete-account {
+  color: var(--warn);
+  background: var(--fill);
 }
 
 .post-actions,

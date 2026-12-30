@@ -1,5 +1,8 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
+import { promisify } from 'node:util'
 import { sql } from './db'
+
+const scrypt = promisify(scryptCallback)
 
 const ACCENTS = ['#ff8a6a', '#7ee0c6', '#f0c36a', '#9bb7ff', '#f5a3c7', '#c3b1ff']
 
@@ -96,6 +99,45 @@ export async function consumeEmailCode(email: string, code: string) {
   }
   await sql('delete from email_codes where email = $1', [email])
   return true
+}
+
+export function validPassword(password: string) {
+  return password.length >= 6 && password.length <= 72
+}
+
+export async function hashPassword(password: string, salt: string) {
+  const derived = (await scrypt(password, salt, 32)) as Buffer
+  return derived.toString('hex')
+}
+
+export function passwordsMatch(left: string, right: string) {
+  const a = Buffer.from(left, 'hex')
+  const b = Buffer.from(right, 'hex')
+  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b)
+}
+
+export async function setAccountPassword(handle: string, password: string) {
+  const salt = randomBytes(16).toString('hex')
+  const passwordHash = await hashPassword(password, salt)
+  await sql('update accounts set salt = $1, password_hash = $2 where handle = $3', [salt, passwordHash, handle])
+}
+
+export async function sendAuthEmail(email: string, subject: string, text: string) {
+  if (!mailConfigured()) return false
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: process.env.EMAIL_FROM?.trim() || 'Picabook <beth.t@example.com>',
+      to: [email],
+      subject,
+      text,
+    }),
+  })
+  return response.ok
 }
 
 export function googleConfigured() {

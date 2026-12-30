@@ -19,10 +19,15 @@ import {
 import {
   currentHandle,
   getSessionHandle,
+  deleteAccount,
   loadProviders,
+  loginWithPassword,
   logoutAccount,
+  registerWithPassword,
+  resetPassword,
   restoreSession,
   startEmailSignIn,
+  startPasswordReset,
   updateProfile,
   verifyEmailSignIn,
 } from './auth'
@@ -576,9 +581,12 @@ function AuthScreen({
   onAuthed: () => void
 }) {
   const text = copy[lang]
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'code'>('login')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [sent, setSent] = useState(false)
+  const [remember, setRemember] = useState(true)
   const [previewCode, setPreviewCode] = useState('')
   const [providers, setProviders] = useState({ google: false, apple: false })
   const [error, setError] = useState(() =>
@@ -598,9 +606,24 @@ function AuthScreen({
     setBusy(true)
     setError('')
     try {
-      const result = await startEmailSignIn(email)
+      const result = mode === 'forgot' ? await startPasswordReset(email) : await startEmailSignIn(email)
       setSent(true)
       setPreviewCode(result.previewCode ?? '')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'login')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitPassword() {
+    setBusy(true)
+    setError('')
+    try {
+      if (mode === 'register') await registerWithPassword(email, password, remember)
+      else if (mode === 'forgot') await resetPassword(email, code, password)
+      else await loginWithPassword(email, password, remember)
+      onAuthed()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'login')
     } finally {
@@ -612,7 +635,7 @@ function AuthScreen({
     setBusy(true)
     setError('')
     try {
-      await verifyEmailSignIn(email, code)
+      await verifyEmailSignIn(email, code, remember)
       onAuthed()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'code')
@@ -659,7 +682,18 @@ function AuthScreen({
             onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        {sent ? (
+        {mode === 'login' || mode === 'register' || (mode === 'forgot' && sent) ? (
+          <label>
+            {mode === 'forgot' ? text.newPassword : text.passwordLabel}
+            <input
+              type="password"
+              value={password}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
+        ) : null}
+        {(mode === 'code' || mode === 'forgot') && sent ? (
           <label>
             {text.emailCodeLabel}
             <input
@@ -670,21 +704,64 @@ function AuthScreen({
             />
           </label>
         ) : null}
+        {mode !== 'forgot' ? (
+          <label className="auth-remember">
+            <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+            {text.staySignedIn}
+          </label>
+        ) : null}
         {previewCode ? <p className="auth-note">{text.localCode(previewCode)}</p> : null}
         {error ? (
           <p className="auth-error">
-            {error === 'email' ? text.emailError : error === 'code' ? text.codeError : text.loginError}
+            {error === 'email'
+              ? text.emailError
+              : error === 'code'
+                ? text.codeError
+                : error === 'password'
+                  ? text.passwordError
+                  : error === 'taken'
+                    ? text.takenError
+                    : text.loginError}
           </p>
         ) : null}
-        {sent ? (
-          <button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void confirmCode()}>
-            {text.verifyCode}
-          </button>
+        {mode === 'code' || mode === 'forgot' ? (
+          sent && mode === 'code' ? (
+            <button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void confirmCode()}>
+              {text.verifyCode}
+            </button>
+          ) : sent && mode === 'forgot' ? (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || code.length !== 6 || password.length < 6}
+              onClick={() => void submitPassword()}
+            >
+              {text.resetPassword}
+            </button>
+          ) : (
+            <button type="button" className="primary" disabled={busy} onClick={() => void sendCode()}>
+              {text.sendCode}
+            </button>
+          )
         ) : (
-          <button type="button" className="primary" disabled={busy} onClick={() => void sendCode()}>
-            {text.sendCode}
+          <button type="button" className="primary" disabled={busy} onClick={() => void submitPassword()}>
+            {mode === 'register' ? text.createAccount : text.login}
           </button>
         )}
+        <div className="auth-links">
+          <button type="button" className="text-link" onClick={() => { setMode('login'); setSent(false); setError('') }}>
+            {text.login}
+          </button>
+          <button type="button" className="text-link" onClick={() => { setMode('register'); setSent(false); setError('') }}>
+            {text.createAccount}
+          </button>
+          <button type="button" className="text-link" onClick={() => { setMode('forgot'); setSent(false); setError('') }}>
+            {text.forgotPassword}
+          </button>
+          <button type="button" className="text-link" onClick={() => { setMode('code'); setSent(false); setError('') }}>
+            {text.useCode}
+          </button>
+        </div>
       </section>
     </div>
   )
@@ -1332,6 +1409,16 @@ export default function App() {
                       }}
                     >
                       {text.logout}
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost logout-btn delete-account"
+                      onClick={() => {
+                        if (!window.confirm(text.confirmDelete)) return
+                        void deleteAccount().then(() => setSession(null))
+                      }}
+                    >
+                      {text.deleteAccount}
                     </button>
                   </>
                 ) : null}
